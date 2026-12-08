@@ -21,3 +21,9 @@ No camera? Choose "Play with the mouse instead" on the start screen.
 - Hand tracking uses MediaPipe Hand Landmarker, loaded from a CDN on first use.
 - All sound is synthesised in the browser; there are no audio samples.
 - MP3 export uses [lamejs](https://github.com/zhuker/lamejs) (LGPL-3.0), embedded in the page.
+
+## Air Band Missions (kids' game, ages 8–12)
+
+`missions/index.html` is a game built on the same hand tracking and plucked-string sound. Gems slide down four air strings, and you pluck each string as its gem reaches the gold line. Clear missions to earn stars. Mission 1 (First Groove) is playable; missions 2–5 are planned.
+
+**Play it:** open `missions/` on the GitHub Pages site, or open `missions/index.html` in Chrome. Mouse, touch and the D F J K keys work too.
