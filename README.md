@@ -24,6 +24,12 @@ No camera? Choose "Play with the mouse instead" on the start screen.
 
 ## Air Band Missions (kids' game, ages 8–12)
 
-`missions/index.html` is a game built on the same hand tracking and plucked-string sound. Gems slide down four air strings, and you pluck each string as its gem reaches the gold line. Clear missions to earn stars. Mission 1 (First Groove) is playable; missions 2–5 are planned.
+`missions/index.html` is a game built on the same hand tracking and plucked-string sound. Each mission earns up to 3 stars, and a star unlocks the next one.
 
-**Play it:** open `missions/` on the GitHub Pages site, or open `missions/index.html` in Chrome. Mouse, touch and the D F J K keys work too.
+1. **First Groove** – gems slide down four air strings; pluck each one as it reaches the gold line.
+2. **Echo Echo** – the band plays a short tune, you copy it. Five rounds, each one note longer.
+3. **Lo-fi Layers** – record bass, keys and bells over a looping lo-fi beat to build your own track.
+4. **Double Time** – a faster rhythm with twin gems to pluck with both hands.
+5. **Garage Gig** – a longer show that is filmed as you play; watch and save your music video at the end.
+
+**Play it:** open `missions/` on the GitHub Pages site, or open `missions/index.html` in Chrome. Mouse, touch and the D F J K keys work too. Progress is saved in the browser.
