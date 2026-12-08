@@ -26,6 +26,7 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 h1{font-size:clamp(38px,7vw,64px);line-height:1.02;margin:0 0 6px;font-weight:700;text-wrap:balance}
 h1 span{color:var(--gold)}
 .sub{color:var(--mute);margin:0 0 28px;max-width:60ch}
+#worlds{display:grid;gap:22px;margin-top:22px}
 .world{background:linear-gradient(160deg,#33206a,#241449);border:2px solid var(--line);border-radius:24px;padding:clamp(18px,3vw,30px)}
 .world h2{margin:0;font-size:26px}
 .world p{margin:2px 0 18px;color:var(--mute)}
@@ -38,7 +39,7 @@ h1 span{color:var(--gold)}
 .lv.open{border-color:var(--gold);box-shadow:0 0 0 4px #ffd16633,0 12px 30px #0006}
 .lv.open:hover{transform:translateY(-2px)}
 .lv.lock{opacity:.55;cursor:default}
-.mode{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 0}
+.mode{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0}
 .mode label{display:flex;gap:8px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px 14px;min-height:44px;cursor:pointer}
 .mode input{accent-color:var(--gold);width:18px;height:18px}
 .note{font-size:14px;color:var(--mute);margin-top:14px}
@@ -63,6 +64,8 @@ h1 span{color:var(--gold)}
 .stats b{display:block;font-size:22px;color:var(--ink)}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 #status{font-size:15px;color:var(--mute);min-height:24px;margin:8px 0 0}
+#codeBar{position:absolute;top:64px;right:max(3vw,12px);display:none;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#codeBar.on{display:flex}
 #vid video{width:100%;border-radius:14px;margin:0 0 14px;background:#000}
 #vid a{display:inline-block;margin:0 0 16px;color:var(--gold);font-weight:600}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hud .sc{font-size:22px}}
@@ -73,17 +76,13 @@ h1 span{color:var(--gold)}
 <section id="map" class="screen on">
   <div class="wrap">
     <h1>Air Band <span>Missions</span></h1>
-    <p class="sub">Play music in the air. Pluck invisible strings with your fingers, clear missions, earn stars and unlock new instruments.</p>
-    <div class="world">
-      <h2>World 1: The Garage Stage</h2>
-      <p>From first rehearsal to your first gig. Each mission earns stars and unlocks the next.</p>
-      <div class="levels" id="levels"></div>
-    </div>
+    <p class="sub">Play music in the air. Pluck invisible strings with your fingers, tour the world's music and crack melody codes.</p>
     <div class="mode" role="radiogroup" aria-label="How to play">
       <label><input type="radio" name="mode" value="camera" checked> Play with my hands (camera)</label>
       <label><input type="radio" name="mode" value="mouse"> Mouse, touch or keys</label>
     </div>
     <p class="note">The camera picture stays on this device; nothing is uploaded. Keys: D F J K pluck the four strings.</p>
+    <div id="worlds"></div>
   </div>
 </section>
 
@@ -96,9 +95,11 @@ h1 span{color:var(--gold)}
     <div class="bar"><i id="prog"></i></div>
     <button class="ghost" id="quit">Map</button>
   </div>
+  <div id="codeBar"><button id="hear">Hear the code (H)</button><button class="ghost" id="clear">Clear guess</button></div>
   <div class="over on" id="intro">
     <div class="panel">
       <h2 id="iTitle"></h2>
+      <p id="iFact"></p>
       <ol id="iSteps"></ol>
       <div class="row"><button id="go">Start the mission</button></div>
       <p id="status"></p>
@@ -120,49 +121,109 @@ h1 span{color:var(--gold)}
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const COLS = ['#ff6b5a', '#ffc93c', '#2ec4b6', '#9b7bff'];
+const lanes = (...ns) => ns.map(([name, midi]) => ({ name, midi }));
+const CEGA = lanes(['C', 60], ['E', 64], ['G', 67], ['A', 69]);
+
+// Beats: each part is [sound, pattern]; a pattern has 16 steps per bar (X loud, x soft) and may span several bars.
+const BEAT_POP = [['kick', 'X-------X-----X-'], ['snare', '----X-------X---'], ['hat', 'X-X-X-X-X-X-X-X-']];
+const RHYTHM_STEPS = ['Gems slide down the four strings.', 'When a gem reaches the <b style="color:var(--gold)">gold line</b>, sweep your finger across that string.'];
+const SOLO_STEP = 'At the end, the gems stop: that is <b>your solo</b>. Play anything you like for bonus points.';
 
 // Charts: one string per bar, 8 slots (eighth notes); a slot lists the strings to pluck, '-' is a rest.
-const LEVELS = [
-  { n: 1, name: 'First Groove', kind: 'Rhythm: pluck the gems on the beat', type: 'rhythm', bpm: 90, roots: [36, 45, 41, 43],
-    chart: ['0 - - - 2 - - -', '3 - - - 1 - - -', '0 - - - 2 - - -', '2 - 1 - 0 - - -',
-            '0 - 1 - 2 - 3 -', '3 - 2 - 1 - - -', '0 - 2 - 1 - 3 -', '2 - - - 0 - - -'],
-    steps: ['Coloured gems slide down the four strings.', 'When a gem reaches the <b style="color:var(--gold)">gold line</b>, sweep your finger sideways across that string.', 'Pluck inside the glowing play zone. Hit on time for <b>Perfect</b>.'] },
-  { n: 2, name: 'Echo Echo', kind: 'Copy the tune the band plays', type: 'echo', lens: [3, 4, 5, 6, 7],
-    steps: ['Listen and watch: the band plays a short tune and the strings light up.', 'Then it is your turn. Play the same strings in the same order.', 'Five rounds, each one note longer. Three tries per round.'] },
-  { n: 3, name: 'Lo-fi Layers', kind: 'Record a 3-layer lo-fi track', type: 'layers', bpm: 88, roots: [36, 45],
-    layers: [{ name: 'Bass', voice: 'bass', col: '#ff6b5a' }, { name: 'Keys', voice: 'keys', col: '#2ec4b6' }, { name: 'Bells', voice: 'bell', col: '#ffc93c' }],
-    steps: ['A chill beat loops round and round.', 'When it says <b>Recording</b>, play anything you like. It loops back on its own.', 'Record three layers: bass, then keys, then bells. Play at least 3 notes in each.'] },
-  { n: 4, name: 'Double Time', kind: 'Faster rhythm with both hands', type: 'rhythm', bpm: 110, roots: [45, 41, 36, 43],
-    chart: ['0 - 1 - 2 - 3 -', '03 - - - 12 - - -', '0 1 2 - 3 2 1 -', '02 - - - 13 - - -',
-            '0 - 0 1 2 - 2 3', '3 2 1 0 - - 03 -', '1 - 2 - 1 - 2 3', '03 - 12 - 03 - - -'],
-    steps: ['Same idea as First Groove, but faster.', 'Twin gems arrive together: pluck both strings at once, one with each hand.', 'Keep your combo going for a high score.'] },
-  { n: 5, name: 'Garage Gig', kind: 'Play the show and film your music video', type: 'rhythm', bpm: 100, roots: [36, 43, 45, 41], film: true,
-    chart: ['0 - - - 2 - - -', '1 - - - 3 - - -', '0 - 1 - 2 - 1 -', '3 - - - 02 - - -',
-            '0 - 2 - 3 - 2 -', '1 - 2 - 0 - - -', '13 - - - 02 - - -', '3 2 1 - 0 - - -',
-            '0 - 1 - 2 - 3 -', '3 - 2 - 1 - 0 -', '02 - 13 - 02 - 13 -', '0 - - - 03 - - -'],
-    steps: ['This is the show! A longer song with everything you have learned.', 'The whole gig is filmed, with you in the picture if the camera is on.', 'At the end, watch your music video and save it.'] },
+const WORLDS = [
+  { name: 'World 1: The Garage Stage', blurb: 'From first rehearsal to your first gig.', levels: [
+    { id: 'l1', name: 'First Groove', kind: 'Rhythm: pluck the gems on the beat', type: 'rhythm', bpm: 90, roots: [36, 45, 41, 43],
+      chart: ['0 - - - 2 - - -', '3 - - - 1 - - -', '0 - - - 2 - - -', '2 - 1 - 0 - - -', '0 - 1 - 2 - 3 -', '3 - 2 - 1 - - -', '0 - 2 - 1 - 3 -', '2 - - - 0 - - -'],
+      steps: [...RHYTHM_STEPS, 'Pluck inside the glowing play zone. Hit on time for <b>Perfect</b>.'] },
+    { id: 'l2', name: 'Echo Echo', kind: 'Copy the tune the band plays', type: 'echo', lens: [3, 4, 5, 6, 7],
+      steps: ['Listen and watch: the band plays a short tune and the strings light up.', 'Then it is your turn. Play the same strings in the same order.', 'Five rounds, each one note longer. Three tries per round.'] },
+    { id: 'l3', name: 'Lo-fi Layers', kind: 'Record a 3-layer lo-fi track', type: 'layers', bpm: 88, roots: [36, 45],
+      layers: [{ name: 'Bass', voice: 'bass', col: '#ff6b5a' }, { name: 'Keys', voice: 'keys', col: '#2ec4b6' }, { name: 'Bells', voice: 'bell', col: '#ffc93c' }],
+      steps: ['A chill beat loops round and round.', 'When it says <b>Recording</b>, play anything you like. It loops back on its own.', 'Record three layers: bass, then keys, then bells. Play at least 3 notes in each.'] },
+    { id: 'l4', name: 'Double Time', kind: 'Faster rhythm with both hands', type: 'rhythm', bpm: 110, roots: [45, 41, 36, 43],
+      chart: ['0 - 1 - 2 - 3 -', '03 - - - 12 - - -', '0 1 2 - 3 2 1 -', '02 - - - 13 - - -', '0 - 0 1 2 - 2 3', '3 2 1 0 - - 03 -', '1 - 2 - 1 - 2 3', '03 - 12 - 03 - - -'],
+      steps: ['Same idea as First Groove, but faster.', 'Twin gems arrive together: pluck both strings at once, one with each hand.', 'Keep your combo going for a high score.'] },
+    { id: 'l5', name: 'Garage Gig', kind: 'Play the show and film your music video', type: 'rhythm', bpm: 100, roots: [36, 43, 45, 41], film: true,
+      chart: ['0 - - - 2 - - -', '1 - - - 3 - - -', '0 - 1 - 2 - 1 -', '3 - - - 02 - - -', '0 - 2 - 3 - 2 -', '1 - 2 - 0 - - -', '13 - - - 02 - - -', '3 2 1 - 0 - - -',
+              '0 - 1 - 2 - 3 -', '3 - 2 - 1 - 0 -', '02 - 13 - 02 - 13 -', '0 - - - 03 - - -'],
+      steps: ['This is the show! A longer song with everything you have learned.', 'The whole gig is filmed, with you in the picture if the camera is on.', 'At the end, watch your music video and save it.'] },
+  ] },
+  { name: 'World 2: World Tour', blurb: 'Fly your band around the world. Every stop has its own scale, beat and instrument. Collect a passport stamp at each one.', levels: [
+    { id: 'w2-1', name: 'Cairo, Egypt', kind: 'Oud and the maqsum rhythm, in the hijaz scale', type: 'rhythm', bpm: 100, voice: 'oud', stamp: 'Egypt',
+      lanes: lanes(['D', 62], ['E♭', 63], ['F♯', 66], ['A', 69]), roots: [38, 39, 38, 36], solo: 2, bassVoice: 'oud',
+      beat: [['dum', 'X-------X-------'], ['tak', '--X---X-----X---'], ['riq', 'x-xxx-xxx-xxx-xx']],
+      chart: ['0 - 1 - 2 - - -', '3 - 2 - 1 - - -', '0 - 1 - 2 - 3 -', '2 - 1 - 0 - - -', '0 1 2 - 3 - 2 -', '1 - 0 - - - - -'],
+      fact: 'The maqsum is one of the most popular rhythms in Arabic music: <b>dum</b> is the deep drum hit, <b>tak</b> the sharp one. The hijaz scale gets its sound from the wide jump between E♭ and F♯. Your strings sound like an oud, a short-necked lute.',
+      steps: [...RHYTHM_STEPS, SOLO_STEP] },
+    { id: 'w2-2', name: 'San Juan, Puerto Rico', kind: 'Guitar over a dembow beat', type: 'rhythm', bpm: 96, voice: 'guitar', stamp: 'Puerto Rico',
+      lanes: lanes(['A', 57], ['C', 60], ['D', 62], ['E', 64]), roots: [33, 41, 36, 43], solo: 2,
+      beat: [['kick', 'X---X---X---X---'], ['snare', '---x--x----x--x-'], ['hat', 'x-x-x-x-x-x-x-x-']],
+      chart: ['0 - - 1 - - 2 -', '3 - - 2 - - 1 -', '0 - - 1 - - 3 -', '2 - - 1 - - 0 -', '0 - 1 - 2 - 3 -', '3 - - 2 - - 0 -'],
+      fact: 'The dembow beat grew out of Jamaican dancehall and became the heartbeat of reggaeton in Puerto Rico and Panama. Listen for <b>boom, ch-boom, chick</b>: the notes land on the off-beats.',
+      steps: [...RHYTHM_STEPS, SOLO_STEP] },
+    { id: 'w2-3', name: 'Kyoto, Japan', kind: 'Koto and taiko drum, in a calm five-note scale', type: 'rhythm', bpm: 76, voice: 'koto', stamp: 'Japan',
+      lanes: lanes(['E', 64], ['F', 65], ['A', 69], ['B', 71]), roots: [40, 45, 41, 40], solo: 2, bassVoice: 'koto',
+      beat: [['taiko', 'X-------X---x---'], ['tak', '----x-------x---']],
+      chart: ['0 - - - 2 - - -', '3 - - - 2 - 1 -', '0 - - - 2 - 3 -', '2 - 3 - 2 - 0 -', '1 - - - 0 - 2 -', '0 - - - - - - -'],
+      fact: 'The koto is a long zither with 13 strings, plucked with finger picks. This scale, miyako-bushi, sounds calm and a little mysterious. The big drum is a <b>taiko</b>.',
+      steps: [...RHYTHM_STEPS, SOLO_STEP] },
+    { id: 'w2-4', name: 'Chicago, USA', kind: 'Electric guitar blues with a swing', type: 'rhythm', bpm: 84, voice: 'egtr', stamp: 'USA', swing: 0.33,
+      lanes: lanes(['A', 57], ['C', 60], ['D', 62], ['E♭', 63]), roots: [45, 45, 50, 45, 52, 45], solo: 2,
+      beat: [['kick', 'X-------X-x-----'], ['snare', '----X-------X---'], ['hat', 'x-x-x-x-x-x-x-x-']],
+      chart: ['0 - 1 - 2 - 3 2', '1 - 0 - - - - -', '2 - 2 - 3 - 2 -', '1 - 0 - - - - -', '3 2 1 - 0 - 1 -', '0 - - - - - - -'],
+      fact: 'The blues grew from African American music in the southern United States, then moved north to cities like Chicago. The <b>blue note</b>, E♭ here, gives it that cool, slightly sad sound. The beat swings: long-short, long-short.',
+      steps: [...RHYTHM_STEPS, SOLO_STEP] },
+    { id: 'w2-5', name: 'Bali, Indonesia', kind: 'Gamelan bronze and gongs', type: 'rhythm', bpm: 84, voice: 'gamelan', stamp: 'Indonesia',
+      lanes: lanes(['C', 60], ['D', 62], ['F', 65], ['G', 67]), roots: [36, 43], solo: 2, bassVoice: 'gong',
+      beat: [['gong', 'X-------------------------------'], ['dum', '--------X-------'], ['tak', '----x-------x-x-'], ['riq', '--x---x---x---x-']],
+      chart: ['0 1 2 3 2 1 0 -', '3 - 2 - 1 - 0 -', '0 2 1 3 2 - - -', '3 1 2 0 1 - - -', '0 1 2 3 0 1 2 3', '3 - - - 0 - - -'],
+      fact: 'A gamelan is an orchestra of bronze metallophones and gongs from Java and Bali. Players weave quick parts together, and a big gong marks each cycle of the music. This tune uses notes close to the <b>slendro</b> scale.',
+      steps: [...RHYTHM_STEPS, SOLO_STEP] },
+  ] },
+  { name: 'World 3: Code Breaker', blurb: 'Each vault is locked with a secret tune. Listen, guess, and use the clues to crack it.', levels: [
+    { id: 'w3-1', name: 'Practice Lock', kind: 'A 3-note code with higher and lower clues', type: 'code', len: 3, hint: 'arrows', listens: 99, max: 8, par: 3 },
+    { id: 'w3-2', name: 'Bike Lock', kind: 'A 4-note code with higher and lower clues', type: 'code', len: 4, hint: 'arrows', listens: 99, max: 8, par: 4 },
+    { id: 'w3-3', name: 'Locker', kind: '4 notes, but only 2 extra listens', type: 'code', len: 4, hint: 'arrows', listens: 2, max: 8, par: 4 },
+    { id: 'w3-4', name: 'Safe', kind: '4 notes with gold and silver clues', type: 'code', len: 4, hint: 'pegs', listens: 3, max: 10, par: 6 },
+    { id: 'w3-5', name: 'Grand Vault', kind: '5 notes, 1 extra listen', type: 'code', len: 5, hint: 'arrows', listens: 1, max: 8, par: 5 },
+  ] },
 ];
+const ARROW_STEPS = ['The secret tune plays once at the start. Press <b>Hear the code</b> (or H) to hear it again.', 'Play your guess on the strings. Each note gets a clue: <b>✓</b> right, <b>↑</b> the secret note is higher, <b>↓</b> it is lower.', 'Crack it in as few guesses as you can. <b>Clear guess</b> (or Backspace) starts your guess again.'];
+const PEG_STEPS = ['The secret tune plays once at the start. Press <b>Hear the code</b> (or H) to hear it again.', 'Clues are trickier here: a <b style="color:var(--gold)">gold</b> dot means a right note in the right place, a <b>silver</b> dot a right note in the wrong place. You are not told which!', 'Crack it in as few guesses as you can.'];
+const ALL = [];
+WORLDS.forEach((w, wi) => w.levels.forEach((l, i) => {
+  Object.assign(l, { world: wi, idx: i, n: i + 1 });
+  if (l.type === 'code') l.steps = l.hint === 'pegs' ? PEG_STEPS : ARROW_STEPS;
+  ALL.push(l);
+}));
 const KEY = 'abm.progress.v1';
 let prog = {};
 try { prog = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { prog = {}; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} };
-const unlocked = n => n === 1 || !!(prog['l' + (n - 1)] && prog['l' + (n - 1)].stars > 0);
+const stars = l => (prog[l.id] && prog[l.id].stars) || 0;
+const unlocked = l => l.idx === 0 || stars(WORLDS[l.world].levels[l.idx - 1]) > 0;   // each world's first mission is always open
+const nextOf = l => WORLDS[l.world].levels[l.idx + 1];
 
 function drawMap() {
-  $('#levels').innerHTML = LEVELS.map(l => {
-    const p = prog['l' + l.n], open = unlocked(l.n), s = p ? p.stars : 0;
-    return `<button class="lv ${open ? 'open' : 'lock'}" data-n="${l.n}" ${open ? '' : 'aria-disabled="true"'}>
-      <span class="n">Mission ${l.n}</span><b>${l.name}</b><span class="k">${open ? l.kind : 'Get a star in Mission ' + (l.n - 1) + ' to unlock'}</span>
-      <span class="st" aria-label="${s} of 3 stars">${open ? '★'.repeat(s) + '☆'.repeat(3 - s) : ''}</span></button>`;
+  $('#worlds').innerHTML = WORLDS.map((w, wi) => {
+    const got = w.levels.reduce((s, l) => s + stars(l), 0);
+    return `<div class="world"><h2>${w.name}</h2><p>${w.blurb} <b style="color:var(--gold)">${got}/15 ★</b></p><div class="levels">` +
+      w.levels.map(l => {
+        const open = unlocked(l), s = stars(l), label = l.type === 'code' ? 'Vault' : l.stamp ? 'Stop' : 'Mission';
+        return `<button class="lv ${open ? 'open' : 'lock'}" data-id="${l.id}" ${open ? '' : 'aria-disabled="true"'}>
+          <span class="n">${label} ${l.n}${l.stamp && s ? ' · stamped' : ''}</span><b>${l.name}</b><span class="k">${open ? l.kind : 'Get a star in ' + label + ' ' + (l.n - 1) + ' to unlock'}</span>
+          <span class="st" aria-label="${s} of 3 stars">${open ? '★'.repeat(s) + '☆'.repeat(3 - s) : ''}</span></button>`;
+      }).join('') + '</div></div>';
   }).join('');
 }
 drawMap();
-$('#levels').addEventListener('click', e => {
+$('#worlds').addEventListener('click', e => {
   const b = e.target.closest('.lv.open');
-  if (b) openGame(+b.dataset.n);
+  if (b) openGame(ALL.find(l => l.id === b.dataset.id));
 });
 
-// ───── audio: Karplus-Strong harp (adapted from music-maker, MIT), keys, bells, synth drums ─────
+// ───── audio: Karplus-Strong strings (adapted from music-maker, MIT), keys, bells, drums ─────
 const A = { ctx: null, out: null, rec: null, ks: new Map(), noise: null };
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
 function audioInit() {
@@ -178,37 +239,50 @@ function audioInit() {
   A.noise = buf;
   return ctx.resume();
 }
-function ksBuffer(midi) {
-  if (A.ks.has(midi)) return A.ks.get(midi);
-  const ctx = A.ctx, sr = ctx.sampleRate, P = { dur: 2.6, bright: 0.4, pick: 0.35, t60: 3.6 };
-  const n = Math.floor(sr * P.dur), data = new Float32Array(n), f = midiHz(midi);
-  const period = sr / f;
-  let N = Math.floor(period - 0.5), frac = period - 0.5 - N;
-  if (frac < 0.1) { N -= 1; frac += 1; }
-  const C = (1 - frac) / (1 + frac), dl = new Float32Array(N);
-  let lp = 0;
-  for (let i = 0; i < N; i++) { lp += P.bright * ((Math.random() * 2 - 1) - lp); dl[i] = lp; }
-  const off = Math.max(1, Math.round(P.pick * N)), ex = dl.slice();
-  for (let i = 0; i < N; i++) dl[i] = ex[i] - ex[(i - off + N) % N];
-  const decay = Math.pow(0.001, 1 / (f * P.t60));
-  let idx = 0, prev = 0, apx = 0, apy = 0, peak = 1e-6;
-  for (let i = 0; i < n; i++) {
-    const x = dl[idx], avg = 0.5 * (x + prev); prev = x;
-    const y = C * avg + apx - C * apy; apx = avg; apy = y;
-    dl[idx] = y * decay; data[i] = x;
-    peak = Math.max(peak, Math.abs(x));
-    if (++idx >= N) idx = 0;
-  }
+// presets from music-maker's string models
+const KS = {
+  harp:   { dur: 2.6, bright: 0.4, pick: 0.35, t60: 3.6 },
+  guitar: { dur: 2.6, bright: 0.62, pick: 0.2, t60: 3.4 },
+  oud:    { dur: 1.7, bright: 0.85, pick: 0.11, t60: 1.9, det: [-6, 6] },
+  koto:   { dur: 2.4, bright: 0.75, pick: 0.12, t60: 2.6 },
+  egtr:   { dur: 3.0, bright: 0.7, pick: 0.14, t60: 5.0 },
+};
+function ksBuffer(midi, kind = 'harp') {
+  const key = kind + midi;
+  if (A.ks.has(key)) return A.ks.get(key);
+  const ctx = A.ctx, sr = ctx.sampleRate, P = KS[kind];
+  const n = Math.floor(sr * P.dur), data = new Float32Array(n), f0 = midiHz(midi);
+  const render = (f, gain) => {
+    const period = sr / f;
+    let N = Math.floor(period - 0.5), frac = period - 0.5 - N;
+    if (frac < 0.1) { N -= 1; frac += 1; }
+    const C = (1 - frac) / (1 + frac), dl = new Float32Array(N);
+    let lp = 0;
+    for (let i = 0; i < N; i++) { lp += P.bright * ((Math.random() * 2 - 1) - lp); dl[i] = lp; }
+    const off = Math.max(1, Math.round(P.pick * N)), ex = dl.slice();
+    for (let i = 0; i < N; i++) dl[i] = ex[i] - ex[(i - off + N) % N];
+    const decay = Math.pow(0.001, 1 / (f * P.t60));
+    let idx = 0, prev = 0, apx = 0, apy = 0;
+    for (let i = 0; i < n; i++) {
+      const x = dl[idx], avg = 0.5 * (x + prev); prev = x;
+      const y = C * avg + apx - C * apy; apx = avg; apy = y;
+      dl[idx] = y * decay; data[i] += x * gain;
+      if (++idx >= N) idx = 0;
+    }
+  };
+  if (P.det) for (const c of P.det) render(f0 * Math.pow(2, c / 1200), 0.6); else render(f0, 1);
+  let peak = 1e-6;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(data[i]));
   const fade = Math.floor(sr * 0.05);
   for (let i = 0; i < n; i++) data[i] *= (0.8 / peak) * (i > n - fade ? (n - i) / fade : 1);
   const b = ctx.createBuffer(1, n, sr);
   b.getChannelData(0).set(data);
-  A.ks.set(midi, b);
+  A.ks.set(key, b);
   return b;
 }
-function harp(midi, t, vol = 0.8) {
+function pluckKS(midi, t, vol = 0.8, kind = 'harp') {
   const s = A.ctx.createBufferSource(), g = A.ctx.createGain();
-  s.buffer = ksBuffer(midi); g.gain.value = vol;
+  s.buffer = ksBuffer(midi, kind); g.gain.value = vol;
   s.connect(g); g.connect(A.out); s.start(t);
 }
 function env(g, t, peak, dec) { g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.001, t + dec); }
@@ -216,26 +290,34 @@ function osc(type, f, t, len, dest) {
   const o = A.ctx.createOscillator(); o.type = type; o.frequency.value = f;
   o.connect(dest); o.start(t); o.stop(t + len + 0.05); return o;
 }
-function kick(t) {
-  const o = A.ctx.createOscillator(), g = A.ctx.createGain();
-  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-  env(g, t, 0.9, 0.35); o.connect(g); g.connect(A.out); o.start(t); o.stop(t + 0.4);
-}
-function noiseHit(t, hp, vol, dec) {
-  const s = A.ctx.createBufferSource(), f = A.ctx.createBiquadFilter(), g = A.ctx.createGain();
-  s.buffer = A.noise; f.type = 'highpass'; f.frequency.value = hp;
-  env(g, t, vol, dec); s.connect(f); f.connect(g); g.connect(A.out);
+function gainTo(t, peak, dec) { const g = A.ctx.createGain(); env(g, t, peak, dec); g.connect(A.out); return g; }
+function noiseHit(t, hp, vol, dec, type = 'highpass') {
+  const s = A.ctx.createBufferSource(), f = A.ctx.createBiquadFilter();
+  s.buffer = A.noise; f.type = type; f.frequency.value = hp;
+  s.connect(f); f.connect(gainTo(t, vol, dec));
   s.start(t, Math.random() * 0.5); s.stop(t + dec + 0.02);
 }
-function snare(t, vol = 0.45) {
-  noiseHit(t, 1500, vol, 0.18);
-  const g = A.ctx.createGain(); env(g, t, vol * 0.6, 0.08); g.connect(A.out);
-  osc('triangle', 190, t, 0.1, g);
+function thump(t, f1, f2, sweep, vol, dec) {
+  const o = A.ctx.createOscillator();
+  o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + sweep);
+  o.connect(gainTo(t, vol, dec)); o.start(t); o.stop(t + dec + 0.05);
 }
-function bass(t, midi, len, vol = 0.5) {
+const DRUM = {
+  kick: (t, v = 1) => thump(t, 150, 45, 0.12, 0.9 * v, 0.35),
+  snare: (t, v = 1) => { noiseHit(t, 1500, 0.45 * v, 0.18); osc('triangle', 190, t, 0.1, gainTo(t, 0.27 * v, 0.08)); },
+  hat: (t, v = 1) => noiseHit(t, 7000, 0.12 * v, 0.05),
+  dum: (t, v = 1) => thump(t, 120, 60, 0.18, 0.9 * v, 0.55),
+  tak: (t, v = 1) => { noiseHit(t, 2500, 0.3 * v, 0.06); osc('sine', 820, t, 0.05, gainTo(t, 0.25 * v, 0.05)); },
+  riq: (t, v = 1) => noiseHit(t, 8500, 0.1 * v, 0.12),
+  taiko: (t, v = 1) => { thump(t, 95, 42, 0.3, 1.0 * v, 1.0); noiseHit(t, 300, 0.25 * v, 0.15, 'lowpass'); },
+  gong: (t, v = 1) => { for (const [r, a] of [[1, 0.35], [2.02, 0.12], [2.76, 0.08]]) osc('sine', 98 * r, t, 3.5, gainTo(t, a * v, 3.5)); },
+};
+function bassNote(t, midi, len, kind) {
+  if (kind === 'oud' || kind === 'koto') return pluckKS(midi + 12, t, 0.55, kind);
+  if (kind === 'gong') return osc('sine', midiHz(midi + 12), t, 1.6, gainTo(t, 0.3, 1.6));
   const f = A.ctx.createBiquadFilter(), g = A.ctx.createGain();
   f.type = 'lowpass'; f.frequency.value = 700;
-  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len);
   f.connect(g); g.connect(A.out); osc('triangle', midiHz(midi), t, len, f);
 }
 function keys(midi, t, vol = 0.8) {
@@ -245,66 +327,67 @@ function keys(midi, t, vol = 0.8) {
   f.connect(g); g.connect(A.out);
   osc('triangle', midiHz(midi), t, 1.5, f); osc('sine', midiHz(midi + 12), t, 1.5, f);
 }
-function bell(midi, t, vol = 0.8) {
-  const fq = midiHz(midi), g = A.ctx.createGain(), mg = A.ctx.createGain();
-  env(g, t, 0.22 * vol, 2); g.connect(A.out);
-  mg.gain.setValueAtTime(fq * 2, t); mg.gain.exponentialRampToValueAtTime(1, t + 1.2);
-  const car = osc('sine', fq, t, 2, g), mod = osc('sine', fq * 3.5, t, 2, mg);
-  mg.connect(car.frequency);
+function bell(midi, t, vol = 0.8, ratio = 3.5, dec = 2) {
+  const fq = midiHz(midi), mg = A.ctx.createGain();
+  mg.gain.setValueAtTime(fq * 2, t); mg.gain.exponentialRampToValueAtTime(1, t + dec * 0.6);
+  const car = osc('sine', fq, t, dec, gainTo(t, 0.22 * vol, dec));
+  osc('sine', fq * ratio, t, dec, mg); mg.connect(car.frequency);
 }
 function voice(kind, midi, t, vol = 0.8) {
-  if (kind === 'bass') { harp(midi - 24, t, vol); bass(t, midi - 24, 0.7, 0.35); }
+  if (kind === 'bass') { pluckKS(midi - 24, t, vol); bassNote(t, midi - 24, 0.7); }
   else if (kind === 'keys') keys(midi, t, vol);
   else if (kind === 'bell') bell(midi + 12, t, vol);
-  else harp(midi, t, vol);
+  else if (kind === 'gamelan') bell(midi, t, vol * 1.3, 2.76, 2.4);
+  else pluckKS(midi, t, vol, KS[kind] ? kind : 'harp');
 }
 
 // ───── shared state ─────
-const LANES = [
-  { midi: 60, name: 'C', col: '#ff6b5a' }, { midi: 64, name: 'E', col: '#ffc93c' },
-  { midi: 67, name: 'G', col: '#2ec4b6' }, { midi: 69, name: 'A', col: '#9b7bff' },
-];
+let LANES = CEGA.map((l, i) => ({ ...l, col: COLS[i] }));
 const INTRO = 2, FALL = 2.2;
-const G = { L: LEVELS[0], on: false, t0: 0, spb: 0.5, bar: 2, end: 0, notes: [], events: [], ei: 0, score: 0, pts: 0, combo: 0, best: 0,
-  cnt: { p: 0, g: 0, m: 0 }, vib: [0, 0, 0, 0], last: [0, 0, 0, 0], parts: [], pops: [], tips: [], mode: 'mouse', timer: 0,
-  echo: null, lay: null, film: null };
+const G = { L: ALL[0], on: false, t0: 0, spb: 0.5, bar: 2, end: 0, notes: [], events: [], ei: 0, score: 0, pts: 0, combo: 0, best: 0,
+  cnt: { p: 0, g: 0, m: 0 }, solo: 0, vib: [0, 0, 0, 0], last: [0, 0, 0, 0], parts: [], pops: [], tips: [], mode: 'mouse', timer: 0,
+  echo: null, lay: null, code: null, film: null };
 const songT = () => A.ctx ? A.ctx.currentTime - G.t0 : 0;
 if (location.search.includes('test')) window.__abm = { G, songT };
 
-// ───── rhythm missions (1, 4, 5) ─────
+// ───── rhythm missions ─────
+const swingAt = (slot8, L) => (slot8 % 2 ? (L.swing || 0) * G.spb / 2 : 0);
 function parseChart(L) {
   const out = [];
   L.chart.forEach((bar, b) => bar.split(' ').forEach((slot, s) => {
-    if (slot !== '-') for (const c of slot) out.push({ t: (INTRO + b) * G.bar + s * G.spb / 2, lane: +c, done: false });
+    if (slot !== '-') for (const c of slot) out.push({ t: (INTRO + b) * G.bar + s * G.spb / 2 + swingAt(s, L), lane: +c, done: false });
   }));
   return out;
 }
 function rhythmEvents(L) {
-  const ev = [], bars = INTRO + L.chart.length + 1, spb = G.spb;
+  const ev = [], body = L.chart.length + (L.solo || 0), bars = INTRO + body + 1, st = G.spb / 4, beat = L.beat || BEAT_POP;
   for (let b = 0; b < bars; b++) {
     const bt = b * G.bar, root = b < INTRO ? L.roots[0] : L.roots[(b - INTRO) % L.roots.length];
     if (b === bars - 1) { ev.push([bt, 'kick'], [bt, 'bass', L.roots[0], 2], [bt, 'strum']); break; }
-    for (let i = 0; i < 8; i++) ev.push([bt + i * spb / 2, 'hat']);
-    ev.push([bt, 'kick'], [bt + 2 * spb, 'kick'], [bt + 3.5 * spb, 'kick'], [bt + spb, 'snare'], [bt + 3 * spb, 'snare']);
-    ev.push([bt, 'bass', root, 1.2], [bt + 2 * spb, 'bass', root, 1.2]);
+    for (const [snd, pat] of beat) for (let s = 0; s < 16; s++) {
+      const c = pat[(b * 16 + s) % pat.length];
+      if (c !== '-') ev.push([bt + s * st + (s % 4 === 2 ? swingAt(1, L) : 0), snd, c === 'X' ? 1 : 0.55]);
+    }
+    ev.push([bt, 'bass', root, 1.2], [bt + 2 * G.spb, 'bass', root, 1.2]);
   }
   return ev.sort((a, b) => a[0] - b[0]);
 }
 function playEvent(e, at) {
-  const [, k, m, len] = e;
-  if (k === 'hat') noiseHit(at, 7000, m || 0.12, 0.05);
-  else if (k === 'kick') kick(at);
-  else if (k === 'snare') snare(at, m || 0.45);
-  else if (k === 'bass') bass(at, m, len);
-  else if (k === 'strum') LANES.forEach((l, i) => harp(l.midi, at + i * 0.05, 0.5));
-  else if (k === 'note') voice(m, len.midi, at, 0.75);
+  const [, k, a, b] = e;
+  if (DRUM[k]) DRUM[k](at, a == null ? 1 : a);
+  else if (k === 'bass') bassNote(at, a, b, G.L.bassVoice);
+  else if (k === 'strum') LANES.forEach((l, i) => voice(G.L.voice || 'harp', l.midi, at + i * 0.05, 0.5));
+  else if (k === 'note') voice(a, b.midi, at, 0.75);
 }
 function schedule() {
   const now = songT();
   if (G.L.type === 'layers') layerSchedule(now);
   while (G.ei < G.events.length && G.events[G.ei][0] < now + 0.15) { const e = G.events[G.ei++]; playEvent(e, G.t0 + e[0]); }
 }
+const soloSpan = () => { const s = (INTRO + G.L.chart.length) * G.bar; return [s, s + (G.L.solo || 0) * G.bar]; };
 function judge(i, t) {
+  const [s0, s1] = soloSpan();
+  if (t >= s0 && t < s1) { G.solo++; G.score += 20; burst(laneX(i), hitY(), LANES[i].col, 10); return; }
   let best = null;
   for (const n of G.notes) if (!n.done && n.lane === i && Math.abs(n.t - t) < 0.3 && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n;
   if (!best) return;
@@ -318,20 +401,21 @@ function judge(i, t) {
 }
 function miss(n) { n.done = true; G.cnt.m++; G.combo = 0; popText(laneX(n.lane), hitY() + 40, 'Miss', '#c9bde6'); }
 
-// ───── Mission 2: Echo Echo ─────
-function echoRound() {
-  const E = G.echo, len = G.L.lens[E.round], seq = [];
+// ───── Echo Echo ─────
+function randomTune(len) {
+  const seq = [];
   while (seq.length < len) {
     const c = Math.floor(Math.random() * 4);
     if (seq.length >= 2 && seq[seq.length - 1] === c && seq[seq.length - 2] === c) continue;
     seq.push(c);
   }
-  E.seq = seq; E.tries = 0; echoDemo(0.9);
+  return seq;
 }
+function echoRound() { const E = G.echo; E.seq = randomTune(G.L.lens[E.round]); E.tries = 0; echoDemo(0.9); }
 function echoDemo(wait) {
   const E = G.echo, now = songT();
   E.phase = 'demo'; E.pos = 0; E.lit = [];
-  E.seq.forEach((c, k) => { const t = now + wait + k * 0.6; E.lit.push({ c, t }); harp(LANES[c].midi, G.t0 + t, 0.8); });
+  E.seq.forEach((c, k) => { const t = now + wait + k * 0.6; E.lit.push({ c, t }); voice('harp', LANES[c].midi, G.t0 + t); });
   E.turnAt = now + wait + E.seq.length * 0.6;
 }
 function echoPluck(i) {
@@ -363,7 +447,7 @@ function echoTick(now) {
   if (E.phase === 'wait' && now >= E.waitTo) { E.phase = ''; E.then(); }
 }
 
-// ───── Mission 3: Lo-fi Layers ─────
+// ───── Lo-fi Layers ─────
 // Loops of 2 bars: 0 get ready, 1 record bass, 2 ready, 3 record keys, 4 ready, 5 record bells, 6-7 listen, then done.
 const LOOPS = 8;
 function layerSchedule(now) {
@@ -372,15 +456,15 @@ function layerSchedule(now) {
     const L0 = Y.next * len;
     for (let b = 0; b < 2; b++) {
       const bt = L0 + b * G.bar, root = G.L.roots[b];
-      for (let i = 0; i < 8; i++) G.events.push([bt + i * spb / 2 + (i % 2 ? 0.04 : 0), 'hat', 0.07]);
-      G.events.push([bt, 'kick'], [bt + 2.5 * spb, 'kick'], [bt + spb, 'snare', 0.3], [bt + 3 * spb, 'snare', 0.3]);
+      for (let i = 0; i < 8; i++) G.events.push([bt + i * spb / 2 + (i % 2 ? 0.04 : 0), 'hat', 0.6]);
+      G.events.push([bt, 'kick'], [bt + 2.5 * spb, 'kick'], [bt + spb, 'snare', 0.66], [bt + 3 * spb, 'snare', 0.66]);
       if (!Y.notes[0].length || Y.next < 2) G.events.push([bt, 'bass', root, 1.6]);
     }
     Y.notes.forEach((ns, k) => {
       if (Y.next <= 2 * k + 1) return;   // a layer plays back once it has been recorded
       for (const n of ns) G.events.push([L0 + n.q * spb / 2, 'note', G.L.layers[k].voice, LANES[n.lane]]);
     });
-    if (Y.next === 0 || Y.next === 2 || Y.next === 4) for (let i = 0; i < 4; i++) G.events.push([L0 + G.bar + i * spb, 'hat', 0.25]);   // count-in clicks
+    if (Y.next === 0 || Y.next === 2 || Y.next === 4) for (let i = 0; i < 4; i++) G.events.push([L0 + G.bar + i * spb, 'hat', 2]);   // count-in clicks
     G.events.sort((a, b) => a[0] - b[0]);
     G.events = G.events.slice(G.ei); G.ei = 0;
     Y.next++;
@@ -398,6 +482,53 @@ function layerPluck(i, now) {
   burst(laneX(i), hitY(), G.L.layers[P.layer].col, 10);
 }
 
+// ───── Code Breaker ─────
+function playTune(seq, wait = 0.2, gap = 0.5) {
+  const now = A.ctx.currentTime;
+  seq.forEach((c, k) => voice('harp', LANES[c].midi, now + wait + k * gap, 0.8));
+  return wait + seq.length * gap;
+}
+function codeStart() {
+  const C = G.code = { secret: randomTune(G.L.len), cur: [], rows: [], used: 0, phase: 'listen', solved: false };
+  C.until = songT() + playTune(C.secret, 0.6);
+}
+function hear() {
+  const C = G.code;
+  if (!G.on || !C || C.phase === 'end') return;
+  if (C.used >= G.L.listens) { popText(W / 2, H * 0.5, 'No listens left', '#c9bde6'); return; }
+  C.used++; C.phase = 'listen'; C.cur = [];
+  C.until = songT() + playTune(C.secret);
+}
+function codePluck(i) {
+  const C = G.code;
+  if (C.phase !== 'play') return;
+  C.cur.push(i);
+  burst(laneX(i), hitY(), LANES[i].col, 10);
+  if (C.cur.length < G.L.len) return;
+  const g = C.cur, s = C.secret, row = { notes: g.slice() };
+  if (G.L.hint === 'pegs') {
+    let gold = 0, both = 0;
+    g.forEach((c, k) => { if (c === s[k]) gold++; });
+    for (let c = 0; c < 4; c++) both += Math.min(g.filter(x => x === c).length, s.filter(x => x === c).length);
+    Object.assign(row, { gold, silver: both - gold });
+  } else row.marks = g.map((c, k) => c === s[k] ? 'ok' : s[k] > c ? 'up' : 'down');
+  C.rows.push(row); C.cur = [];
+  if (g.every((c, k) => c === s[k])) {
+    C.solved = true; C.phase = 'end'; G.score += Math.max(100, 1000 - (C.rows.length - 1) * 120);
+    popText(W / 2, H * 0.5, 'Unlocked!', '#ffd166');
+    C.until = songT() + playTune(s, 0.5, 0.25) + 0.8;
+    LANES.forEach((l, k) => burst(laneX(k), hitY(), l.col, 20));
+  } else if (C.rows.length >= G.L.max) {
+    C.phase = 'end'; popText(W / 2, H * 0.5, 'Out of guesses', '#c9bde6');
+    C.until = songT() + playTune(s, 0.6) + 0.8;
+  } else { C.phase = 'pause'; C.until = songT() + 0.4; }
+}
+function codeTick(now) {
+  const C = G.code;
+  if (C.phase === 'end' && now >= C.until) return finish();
+  if ((C.phase === 'listen' || C.phase === 'pause') && now >= C.until) C.phase = 'play';
+}
+
 // ───── canvas, layout ─────
 const cv = $('#cv'), cx = cv.getContext('2d');
 let W = 0, H = 0;
@@ -413,7 +544,7 @@ const zone = () => Math.max(60, H * 0.16);
 
 // ───── plucking ─────
 function currentVoice(now) {
-  if (G.L.type !== 'layers' || !G.on) return 'harp';
+  if (G.L.type !== 'layers' || !G.on) return G.L.voice || 'harp';
   const P = layerPhase(now);
   return P.loop < 6 ? G.L.layers[P.layer].voice : 'keys';
 }
@@ -427,6 +558,7 @@ function pluck(i) {
   if (!G.on) return;
   if (G.L.type === 'rhythm') judge(i, t);
   else if (G.L.type === 'echo') echoPluck(i);
+  else if (G.L.type === 'code') codePluck(i);
   else layerPluck(i, t);
 }
 function sweep(a, b) {
@@ -458,12 +590,17 @@ cv.addEventListener('pointerdown', e => {
   if (Math.abs(e.offsetY - hitY()) > zone()) return;
   LANES.forEach((l, i) => { if (Math.abs(e.offsetX - laneX(i)) < 36) pluck(i); });
 });
+function clearGuess() { if (G.code && G.code.phase === 'play') G.code.cur = []; }
 addEventListener('keydown', e => {
   if (!$('#game').classList.contains('on')) return;
   const i = 'dfjk'.indexOf(e.key.toLowerCase());
   if (i >= 0 && !e.repeat) pluck(i);
+  if (G.L.type === 'code' && e.key.toLowerCase() === 'h') hear();
+  if (G.L.type === 'code' && e.key === 'Backspace') { e.preventDefault(); clearGuess(); }
   if (e.key === 'Escape') toMap();
 });
+$('#hear').addEventListener('click', hear);
+$('#clear').addEventListener('click', clearGuess);
 
 // ───── camera + MediaPipe hand tracking (same setup as music-maker) ─────
 const TRACKER = {
@@ -504,7 +641,7 @@ function readHands() {
   cam.prev = tips; G.tips = tips;
 }
 
-// ───── filming (Mission 5) ─────
+// ───── filming (Garage Gig) ─────
 function startFilm() {
   G.film = null; $('#vid').innerHTML = '';
   if (!window.MediaRecorder || !cv.captureStream) return;
@@ -523,13 +660,18 @@ function startFilm() {
 }
 
 // ───── game flow ─────
-function openGame(n) {
-  G.L = LEVELS[n - 1];
+const labelOf = L => L.type === 'code' ? 'Vault' : L.stamp ? 'Stop' : 'Mission';
+function openGame(L) {
+  G.L = L;
+  LANES = (L.lanes || CEGA).map((l, i) => ({ ...l, col: COLS[i] }));
   G.mode = document.querySelector('input[name=mode]:checked').value;
   $('#map').classList.remove('on'); $('#game').classList.add('on');
   $('#done').classList.remove('on'); $('#intro').classList.add('on');
-  $('#iTitle').textContent = `Mission ${n}: ${G.L.name}`;
-  $('#iSteps').innerHTML = G.L.steps.map(s => `<li>${s}</li>`).join('');
+  $('#codeBar').classList.remove('on');
+  $('#iTitle').textContent = `${labelOf(L)} ${L.n}: ${L.name}`;
+  $('#iFact').innerHTML = L.fact || (L.type === 'code' ? `${L.kind}. ${L.listens < 99 ? `You can replay it ${L.listens} time${L.listens > 1 ? 's' : ''}.` : 'Replay it as often as you like.'} You have ${L.max} guesses.` : '');
+  $('#iFact').style.display = $('#iFact').innerHTML ? '' : 'none';
+  $('#iSteps').innerHTML = L.steps.map(s => `<li>${s}</li>`).join('');
   $('#status').textContent = '';
   resize(); G.on = false; G.notes = []; G.tips = [];
   $('#go').focus();
@@ -539,7 +681,7 @@ async function start() {
   $('#go').disabled = true;
   try {
     await audioInit();
-    LANES.forEach(l => ksBuffer(l.midi));
+    LANES.forEach(l => ksBuffer(l.midi, KS[G.L.voice] ? G.L.voice : 'harp'));
     if (G.mode === 'camera') {
       try { await startCamera(say); }
       catch (e) {
@@ -552,22 +694,23 @@ async function start() {
   $('#intro').classList.remove('on'); $('#done').classList.remove('on');
   const L = G.L;
   G.spb = 60 / (L.bpm || 90); G.bar = 4 * G.spb;
-  Object.assign(G, { score: 0, pts: 0, combo: 0, best: 0, cnt: { p: 0, g: 0, m: 0 }, parts: [], pops: [], notes: [], events: [], ei: 0 });
-  if (L.type === 'rhythm') { G.notes = parseChart(L); G.events = rhythmEvents(L); G.end = (INTRO + L.chart.length + 1) * G.bar + 0.5; }
+  Object.assign(G, { score: 0, pts: 0, combo: 0, best: 0, solo: 0, cnt: { p: 0, g: 0, m: 0 }, parts: [], pops: [], notes: [], events: [], ei: 0 });
+  if (L.type === 'rhythm') { G.notes = parseChart(L); G.events = rhythmEvents(L); G.end = (INTRO + L.chart.length + (L.solo || 0) + 1) * G.bar + 0.5; }
   if (L.type === 'echo') { G.echo = { round: 0, phase: '', lit: [], seq: [], pos: 0 }; G.end = 0; }
   if (L.type === 'layers') { G.lay = { next: 0, notes: [[], [], []] }; G.end = LOOPS * 2 * G.bar; }
   G.t0 = A.ctx.currentTime + 0.3; G.on = true;
   if (L.type === 'echo') echoRound();
+  if (L.type === 'code') { codeStart(); $('#codeBar').classList.add('on'); }
   if (L.film) startFilm();
   clearInterval(G.timer); G.timer = setInterval(schedule, 25);
 }
 function result() {
   const L = G.L;
   if (L.type === 'rhythm') {
-    const acc = G.pts / (G.notes.length * 100);
+    const acc = G.pts / (G.notes.length * 100), st = [['Perfect', G.cnt.p], ['Good', G.cnt.g], ['Missed', G.cnt.m], ['Best combo', G.best]];
+    if (L.solo) st[3] = ['Solo notes', G.solo];
     return { stars: acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : acc >= 0.45 ? 1 : 0, line: `${Math.round(acc * 100)}% on the beat.`,
-      tip: 'Get 45% of the gems on the beat to earn a star. Sweep right as the gem touches the gold line.',
-      stats: [['Perfect', G.cnt.p], ['Good', G.cnt.g], ['Missed', G.cnt.m], ['Best combo', G.best]] };
+      tip: 'Get 45% of the gems on the beat to earn a star. Sweep right as the gem touches the gold line.', stats: st };
   }
   if (L.type === 'echo') {
     const max = L.lens.length * 2;
@@ -575,25 +718,35 @@ function result() {
       tip: 'Watch the strings light up, then copy them one at a time. Take your time on your turn.',
       stats: [['First try', G.cnt.p], ['With retries', G.cnt.g], ['Missed', G.cnt.m], ['Points', `${G.pts}/${max}`]] };
   }
+  if (L.type === 'code') {
+    const C = G.code, n = C.rows.length;
+    return { stars: !C.solved ? 0 : n <= L.par ? 3 : n <= L.par + 2 ? 2 : 1,
+      line: C.solved ? `Cracked in ${n} guess${n > 1 ? 'es' : ''}.` : 'The vault stayed locked.',
+      tip: L.hint === 'pegs' ? 'Change one note at a time and watch how the gold and silver dots change.' : 'Follow the arrows: ↑ means try a higher string (further right), ↓ a lower one.',
+      stats: [['Guesses', n], ['Target', `${L.par} or fewer`], ['Listens used', C.used], ['Code length', L.len]] };
+  }
   const full = G.lay.notes.map(ns => ns.length >= 3);
   return { stars: full.filter(Boolean).length, line: `Your track has ${G.lay.notes.reduce((s, n) => s + n.length, 0)} notes.`,
     tip: 'Play at least 3 notes while it says Recording, in each of the three layers.',
     stats: L.layers.map((l, k) => [l.name, G.lay.notes[k].length]).concat([['Layers done', full.filter(Boolean).length]]) };
 }
 function finish() {
+  if (!G.on) return;
   G.on = false; clearInterval(G.timer);
+  $('#codeBar').classList.remove('on');
   if (G.film && G.film.state !== 'inactive') G.film.stop();
-  const n = G.L.n, R = result(), old = prog['l' + n] || { stars: 0, best: 0 };
-  prog['l' + n] = { stars: Math.max(old.stars, R.stars), best: Math.max(old.best, G.score) };
+  const L = G.L, R = result(), old = prog[L.id] || { stars: 0, best: 0 }, nx = nextOf(L);
+  prog[L.id] = { stars: Math.max(old.stars, R.stars), best: Math.max(old.best, G.score) };
   save();
-  $('#dTitle').textContent = R.stars ? (n === 5 ? 'What a show!' : 'Mission complete!') : 'So close!';
+  $('#dTitle').textContent = !R.stars ? 'So close!' : L.film ? 'What a show!' : L.type === 'code' ? 'Vault cracked!' : L.stamp ? `Stamped: ${L.stamp}!` : 'Mission complete!';
   $('#dStars').textContent = '★'.repeat(R.stars) + '☆'.repeat(3 - R.stars);
-  const nextMsg = n < 5 ? ` Mission ${n + 1} is unlocked.` : ' You finished World 1!' + (G.film ? ' Your music video is below.' : '');
-  $('#dMsg').textContent = `Score ${G.score}. ${R.line}` + (R.stars ? (R.stars < 3 ? ' Go again for 3 stars.' : '') + nextMsg : ' ' + R.tip);
+  const after = nx ? ` ${labelOf(nx)} ${nx.n} is unlocked.` : ` You finished ${WORLDS[L.world].name.split(':')[0]}!` + (G.film ? ' Your music video is below.' : '');
+  $('#dMsg').textContent = `Score ${G.score}. ${R.line}` + (R.stars ? (R.stars < 3 ? ' Go again for 3 stars.' : '') + after : ' ' + R.tip);
   $('#dStats').innerHTML = R.stats.map(([k, v]) => `<div><b>${esc(v)}</b>${esc(k)}</div>`).join('');
-  $('#next').style.display = n < 5 && unlocked(n + 1) ? '' : 'none';
+  const canNext = nx && unlocked(nx);
+  $('#next').style.display = canNext ? '' : 'none';
   $('#done').classList.add('on');
-  (n < 5 && unlocked(n + 1) ? $('#next') : $('#again')).focus();
+  (canNext ? $('#next') : $('#again')).focus();
 }
 function toMap() {
   G.on = false; clearInterval(G.timer);
@@ -603,7 +756,7 @@ function toMap() {
 }
 $('#go').addEventListener('click', start);
 $('#again').addEventListener('click', start);
-$('#next').addEventListener('click', () => { openGame(G.L.n + 1); });
+$('#next').addEventListener('click', () => openGame(nextOf(G.L)));
 $('#back').addEventListener('click', toMap);
 $('#quit').addEventListener('click', toMap);
 
@@ -618,12 +771,12 @@ function frame(ms) {
   }
   requestAnimationFrame(frame);
 }
-function bigText(s, y, size, col = '#fff7ea') {
+function bigText(s, y, size, col = '#fff7ea', x = W / 2) {
   cx.fillStyle = col; cx.font = `700 ${size}px Fredoka, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-  cx.fillText(s, W / 2, y);
+  cx.fillText(s, x, y);
 }
 function drawGem(x, y, c, r = 1) {
-  cx.fillStyle = c; cx.shadowColor = c; cx.shadowBlur = 18;
+  cx.fillStyle = c; cx.shadowColor = c; cx.shadowBlur = 18 * r;
   cx.beginPath(); cx.moveTo(x, y - 24 * r); cx.lineTo(x + 20 * r, y); cx.lineTo(x, y + 24 * r); cx.lineTo(x - 20 * r, y); cx.closePath(); cx.fill();
   cx.shadowBlur = 0; cx.fillStyle = 'rgba(255,255,255,.7)';
   cx.beginPath(); cx.moveTo(x, y - 16 * r); cx.lineTo(x + 8 * r, y - 4 * r); cx.lineTo(x, y); cx.lineTo(x - 8 * r, y - 4 * r); cx.closePath(); cx.fill();
@@ -637,11 +790,13 @@ function drawRhythm(now) {
     if (lead > FALL) continue;
     drawGem(laneX(n.lane), y0 - (lead / FALL) * (y0 + 30), LANES[n.lane].col);
   }
+  const [s0, s1] = soloSpan();
   if (now < INTRO * G.bar) {
     const beat = Math.floor(now / G.spb);
-    if (beat < 4) bigText('Get ready', H * 0.36, 44); else bigText(['3', '2', '1', 'Go!'][beat - 4] || '', H * 0.36, 96);
-  }
-  $('#combo').textContent = G.combo > 1 ? `Combo ×${G.combo}` : '';
+    if (beat < 4) bigText(G.L.stamp ? `Welcome to ${G.L.name}` : 'Get ready', H * 0.36, 44); else bigText(['3', '2', '1', 'Go!'][beat - 4] || '', H * 0.36, 96);
+  } else if (G.L.solo && now >= s0 - G.bar && now < s0) bigText('Solo coming up…', H * 0.3, 40, '#ffd166');
+  else if (now >= s0 && now < s1) bigText('Your solo! Play anything', H * 0.3, 48, '#ffd166');
+  $('#combo').textContent = now >= s0 && now < s1 ? `Solo notes: ${G.solo}` : G.combo > 1 ? `Combo ×${G.combo}` : '';
   if (now > G.end) finish();
 }
 function drawEcho(now) {
@@ -685,6 +840,42 @@ function drawLayers(now) {
   $('#combo').textContent = P.loop < 6 ? `Layer ${P.layer + 1} of 3` : '';
   if (now > G.end) finish();
 }
+function drawCode(now) {
+  const C = G.code, L = G.L;
+  codeTick(now);
+  if (!G.on) return;
+  const top = H * 0.2, rowH = Math.min(38, (H * 0.36) / 7), show = H < 600 ? 4 : 6, cell = 54;
+  const rows = C.rows.slice(-show), w = L.len * cell + (L.hint === 'pegs' ? 90 : 0), x0 = W / 2 - w / 2;
+  const msg = C.phase === 'listen' ? 'Listen to the secret tune…' : C.phase === 'end' ? (C.solved ? 'Vault unlocked!' : 'This was the code') : `Guess ${C.rows.length + 1} of ${L.max}: play ${L.len} notes`;
+  bigText(msg, H * 0.12, Math.min(36, W / 22), C.phase === 'end' && C.solved ? '#ffd166' : '#fff7ea');
+  cx.fillStyle = 'rgba(0,0,0,.28)'; cx.fillRect(x0 - 16, top - rowH / 2 - 8, w + 32, rowH * (show + 1) + 16);
+  const drawRow = (notes, y, row) => {
+    for (let k = 0; k < L.len; k++) {
+      const x = x0 + k * cell + 16, c = notes[k];
+      if (c == null) { cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, 9, 0, 7); cx.stroke(); }
+      else drawGem(x, y, LANES[c].col, 0.5);
+      if (row && row.marks) {
+        const m = row.marks[k];
+        bigText(m === 'ok' ? '✓' : m === 'up' ? '↑' : '↓', y, 22, m === 'ok' ? '#7be495' : '#fff7ea', x + 22);
+      }
+    }
+    if (row && L.hint === 'pegs') {
+      for (let k = 0; k < row.gold + row.silver; k++) {
+        cx.fillStyle = k < row.gold ? '#ffd166' : '#d9d9e6';
+        cx.beginPath(); cx.arc(x0 + L.len * cell + 20 + k * 18, y, 6, 0, 7); cx.fill();
+      }
+    }
+  };
+  rows.forEach((r, i) => drawRow(r.notes, top + i * rowH, r));
+  const ly = top + rows.length * rowH;
+  if (C.phase === 'end' && !C.solved) drawRow(C.secret, ly);
+  else if (C.phase !== 'end') drawRow(C.cur, ly);
+  const left = Math.max(0, L.listens - C.used);
+  $('#hear').textContent = L.listens >= 99 ? 'Hear the code (H)' : `Hear the code (${left} left)`;
+  $('#hear').disabled = left === 0;
+  $('#combo').textContent = '';
+  $('#prog').style.width = (C.rows.length / L.max * 100) + '%';
+}
 function draw(dt) {
   cx.clearRect(0, 0, W, H);
   const v = cam.video;
@@ -712,15 +903,16 @@ function draw(dt) {
     cx.beginPath(); cx.moveTo(x, H * 0.06); cx.quadraticCurveTo(x + a, H * 0.5, x, H * 0.94); cx.stroke();
     cx.shadowBlur = 0;
     cx.fillStyle = l.col; cx.beginPath(); cx.arc(x, H * 0.94, 18, 0, 7); cx.fill();
-    cx.fillStyle = '#1b1240'; cx.font = '700 18px Fredoka, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillStyle = '#1b1240'; cx.font = '700 16px Fredoka, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     cx.fillText(l.name, x, H * 0.94 + 1);
   });
   if (G.on) {
-    if (G.L.type === 'rhythm') {
-      drawRhythm(now);
-      $('#prog').style.width = Math.min(100, Math.max(0, now / G.end * 100)) + '%';
-    } else if (G.L.type === 'echo') drawEcho(now);
-    else { drawLayers(now); $('#prog').style.width = Math.min(100, Math.max(0, now / G.end * 100)) + '%'; }
+    const type = G.L.type;
+    if (type === 'rhythm' || type === 'layers') $('#prog').style.width = Math.min(100, Math.max(0, now / G.end * 100)) + '%';
+    if (type === 'rhythm') drawRhythm(now);
+    else if (type === 'echo') drawEcho(now);
+    else if (type === 'code') drawCode(now);
+    else drawLayers(now);
     $('#score').textContent = G.score;
   }
   for (const p of G.parts) {
