@@ -43,6 +43,27 @@ h1 span{color:var(--gold)}
 .mode label{display:flex;gap:8px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px 14px;min-height:44px;cursor:pointer}
 .mode input{accent-color:var(--gold);width:18px;height:18px}
 .note{font-size:14px;color:var(--mute);margin-top:14px}
+.setup{display:grid;gap:14px;margin:0 0 6px}
+.setup h3{margin:0 0 6px;font-size:16px;color:var(--mute);font-weight:500}
+.players{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pl{background:var(--card);color:var(--ink);border:2px solid var(--line);display:flex;gap:8px;align-items:center}
+.pl span{color:var(--gold);font-size:15px}
+.pl.on{border-color:var(--gold);box-shadow:0 0 0 4px #ffd16633}
+.players form{display:flex;gap:8px}
+.players input{font:inherit;min-height:44px;border-radius:14px;border:2px solid var(--gold);background:var(--card);color:var(--ink);padding:6px 12px;width:11em}
+.small{min-height:36px;padding:4px 12px;font-size:15px}
+.timing{font-size:15px;color:var(--mute);margin:-8px 0 18px}
+.timing button{margin-left:6px}
+#vid audio{width:100%;margin:0 0 10px}
+.hud .who{color:var(--mute);font-size:15px}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+.jump a{color:var(--ink);text-decoration:none;background:var(--card);border:2px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px}
+.jump a:hover,.jump a:focus-visible{border-color:var(--gold)}
+.world{scroll-margin-top:16px}
+#vsRow{margin:0 0 16px}
+#vsRow select{font:inherit;min-height:44px;border-radius:14px;border:2px solid var(--gold);background:var(--card);color:var(--ink);padding:6px 12px}
+#ctlBar{position:absolute;top:64px;right:max(3vw,12px);display:none;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#ctlBar.on{display:flex}
 #game{overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #cam{display:none}
@@ -76,12 +97,23 @@ h1 span{color:var(--gold)}
 <section id="map" class="screen on">
   <div class="wrap">
     <h1>Air Band <span>Missions</span></h1>
-    <p class="sub">Play music in the air. Pluck invisible strings with your fingers, tour the world's music and crack melody codes.</p>
-    <div class="mode" role="radiogroup" aria-label="How to play">
-      <label><input type="radio" name="mode" value="camera" checked> Play with my hands (camera)</label>
-      <label><input type="radio" name="mode" value="mouse"> Mouse, touch or keys</label>
+    <p class="sub">Play music in the air. Pluck strings, drum, conduct an orchestra, paint tunes, train your ears, score a story, dance, and battle a friend.</p>
+    <div class="setup">
+      <div><h3>Who's playing?</h3><div class="players" id="players"></div></div>
+      <div><h3>How to play</h3>
+        <div class="mode" role="radiogroup" aria-label="How to play">
+          <label><input type="radio" name="mode" value="camera" checked> Play with my hands (camera)</label>
+          <label><input type="radio" name="mode" value="mouse"> Mouse, touch or keys</label>
+        </div></div>
+      <div><h3>Level</h3>
+        <div class="mode" role="radiogroup" aria-label="Level">
+          <label><input type="radio" name="level" value="easy"> Easy: slower, more time to hit</label>
+          <label><input type="radio" name="level" value="normal" checked> Normal</label>
+          <label><input type="radio" name="level" value="hard"> Hard: faster, tighter timing</label>
+        </div></div>
     </div>
     <p class="note">The camera picture stays on this device; nothing is uploaded. Keys: D F J K pluck the four strings.</p>
+    <nav class="jump" id="jump" aria-label="Worlds"></nav>
     <div id="worlds"></div>
   </div>
 </section>
@@ -92,15 +124,19 @@ h1 span{color:var(--gold)}
   <div class="hud">
     <div class="sc" id="score">0</div>
     <div class="cb" id="combo"></div>
+    <div class="who" id="who"></div>
     <div class="bar"><i id="prog"></i></div>
     <button class="ghost" id="quit">Map</button>
   </div>
   <div id="codeBar"><button id="hear">Hear the code (H)</button><button class="ghost" id="clear">Clear guess</button></div>
+  <div id="ctlBar"><button id="replay">Hear it again (H)</button></div>
   <div class="over on" id="intro">
     <div class="panel">
       <h2 id="iTitle"></h2>
       <p id="iFact"></p>
       <ol id="iSteps"></ol>
+      <p class="timing" id="iLag"></p>
+      <div id="vsRow" style="display:none"><label>Playing against <select id="vs"></select></label></div>
       <div class="row"><button id="go">Start the mission</button></div>
       <p id="status"></p>
     </div>
@@ -128,7 +164,18 @@ const CEGA = lanes(['C', 60], ['E', 64], ['G', 67], ['A', 69]);
 // Beats: each part is [sound, pattern]; a pattern has 16 steps per bar (X loud, x soft) and may span several bars.
 const BEAT_POP = [['kick', 'X-------X-----X-'], ['snare', '----X-------X---'], ['hat', 'X-X-X-X-X-X-X-X-']];
 const RHYTHM_STEPS = ['Gems slide down the four strings.', 'When a gem reaches the <b style="color:var(--gold)">gold line</b>, sweep your finger across that string.'];
-const SOLO_STEP = 'At the end, the gems stop: that is <b>your solo</b>. Play anything you like for bonus points.';
+const SOLO_STEP = 'At the end, the gems stop: that is <b>your solo</b>. Notes on the beat, on different strings, score the most.';
+// Drum pads: each lane plays a drum sound instead of a note (midi is only used by the closing strum).
+const DRUMS = [{ name: 'Kick', drum: 'kick', midi: 48 }, { name: 'Snare', drum: 'snare', midi: 55 }, { name: 'Hi-hat', drum: 'hat', midi: 60 }, { name: 'Tom', drum: 'tom', midi: 64 }];
+const SHAKER = [['riq', 'x-x-x-x-x-x-x-x-']];
+const DRUM_STEPS = ['Four drum pads sit on the gold line: kick, snare, hi-hat and tom.', 'Hit a pad as its gem arrives by moving your hand <b>down through the gold line</b> over it, like a drumstick. Keys: D F J K.', 'Hit on time for <b>Perfect</b>.'];
+const THEREMIN_STEPS = ['Raise your hand to play higher, lower it to play lower. The note sounds while your hand is in view.', 'Move your note onto the gold band and <b>hold it there</b> until the band fills up.', 'With two hands, the left one sets the volume: high is loud. Keys: ↑ ↓ move the note.'];
+const PAINT_STEPS = ['A playhead moves across the canvas from left to right.', 'Hold your hand at the height you want: high plays a high note, low a low note. Follow the faint shape.', 'Then listen to your painting. The closer to the shape, the more stars. Keys: ↑ ↓ move the brush.'];
+const CONDUCT_STEPS = ['Move your hand <b>down then up</b>: each down-stroke is one beat, and the orchestra plays the next note.', 'Beat faster to speed the music up; make big strokes for loud, small strokes for quiet. Keys: F is a soft beat, J a loud one.'];
+const QUIZ_STEPS = ['Listen to the question. Press <b>Hear it again</b> (or H) to replay it.', 'Answer by plucking the string with the right answer under it.', 'Ten questions. Get 6 right for a star, 9 for three.'];
+const SCENE_STEPS = ['Read the scene. What should it sound like?', 'Listen to the backing, then play your music for the scene when it says <b>Recording</b>.', 'Your music is kept for the Premiere at the end of this world.'];
+const DANCE_STEPS = ['Pose cards slide down to the gold line. Strike the pose just as the card arrives.', '<b>↑ Hands up</b> (both hands above your head), <b>← Left hand up</b>, <b>→ Right hand up</b>, <b>↓ Clap</b> (hands together in front of you).', 'Stand back so the camera sees you from head to waist. Keys: ← ↑ ↓ → or D F J K.'];
+const BATTLE_STEPS = ['Take turns. One player makes up a tune with the number of notes shown; the other watches and copies it.', 'Copy it right and you score a point. If the copy goes wrong, the tune maker scores instead!', 'The tunes get longer every round. Pick who you are playing against below.'];
 
 // Charts: one string per bar, 8 slots (eighth notes); a slot lists the strings to pluck, '-' is a rest.
 const WORLDS = [
@@ -188,6 +235,98 @@ const WORLDS = [
     { id: 'w3-4', name: 'Safe', kind: '4 notes with gold and silver clues', type: 'code', len: 4, hint: 'pegs', listens: 3, max: 10, par: 6 },
     { id: 'w3-5', name: 'Grand Vault', kind: '5 notes, 1 extra listen', type: 'code', len: 5, hint: 'arrows', listens: 1, max: 8, par: 5 },
   ] },
+  { name: 'World 4: Drum Room', label: 'Lesson', blurb: 'Four drum pads in the air. Hit them like a real drummer: move your hand down through the gold line.', levels: [
+    { id: 'd1', name: 'Rock Beat', kind: 'Kick and snare, the backbeat', type: 'rhythm', drums: true, lanes: DRUMS, bpm: 80, roots: [36, 43, 45, 41], beat: SHAKER,
+      chart: ['0 - 1 - 0 - 1 -', '0 - 1 - 0 - 1 -', '0 - 1 - 0 0 1 -', '0 - 1 - 0 - 1 -', '0 - 1 - 0 - 1 -', '0 - 1 - 0 0 1 -', '0 - 1 - 0 0 1 -', '0 - 1 - 0 - - -'],
+      fact: 'Almost every rock and pop song is built on this beat: the <b>kick</b> drum on beats 1 and 3 and the <b>snare</b> on beats 2 and 4. Drummers call 2 and 4 the <b>backbeat</b>.',
+      steps: DRUM_STEPS },
+    { id: 'd2', name: 'Hi-hat Hero', kind: 'Keep time on the hi-hat, both hands', type: 'rhythm', drums: true, lanes: DRUMS, bpm: 80, roots: [36, 45, 41, 43], beat: [],
+      chart: ['2 2 2 2 2 2 2 2', '02 2 12 2 02 2 12 2', '02 2 12 2 02 2 12 2', '02 2 12 2 02 02 12 2', '02 2 12 2 02 2 12 2', '02 2 12 2 02 02 12 2', '02 2 12 2 02 2 12 2', '02 - - - - - - -'],
+      fact: 'The hi-hat is two cymbals on a stand. Drummers tap it on every half beat to keep time, and play the kick and snare <b>at the same moment</b> with the other hand and a foot.',
+      steps: [...DRUM_STEPS.slice(0, 2), 'Twin gems: hit two pads at once, one with each hand. On Easy they become single gems.'] },
+    { id: 'd3', name: 'Tom Fill', kind: 'End each part with a drum fill', type: 'rhythm', drums: true, lanes: DRUMS, bpm: 86, roots: [36, 43, 45, 41], beat: SHAKER,
+      chart: ['0 - 1 - 0 - 1 -', '0 - 1 - 0 0 1 -', '0 - 1 - 0 - 1 -', '3 - 3 - 3 3 1 1', '0 - 1 - 0 - 1 -', '0 - 1 - 0 0 1 -', '0 - 1 - 0 - 1 -', '3 3 3 3 1 1 0 -'],
+      fact: 'A <b>fill</b> is a short burst of drums at the end of a part of the song. It tells the band and the listeners: something new is coming!',
+      steps: [...DRUM_STEPS.slice(0, 2), 'Every fourth bar is a fill on the tom and snare.'] },
+    { id: 'd4', name: 'Beat Lab', kind: 'Build your own beat in 3 layers', type: 'layers', drums: true, lanes: DRUMS, bpm: 88, roots: [36, 41], beat: [['riq', 'x---x---x---x---']], track: 'my-drum-beat',
+      layers: [{ name: 'Kick & Snare', voice: 'drums', col: '#ff6b5a' }, { name: 'Hi-hat', voice: 'drums', col: '#ffc93c' }, { name: 'Toms & extras', voice: 'drums', col: '#2ec4b6' }],
+      steps: ['A bass line and a soft shaker loop round and round.', 'When it says <b>Recording</b>, hit any pads you like. Start with kick and snare, then hi-hat, then toms.', 'Hit at least 3 pads in each layer. At the end you can save your beat.'] },
+    { id: 'd5', name: 'Drum Solo Show', kind: 'Play the show and film it, solo at the end', type: 'rhythm', drums: true, lanes: DRUMS, bpm: 92, roots: [36, 43, 45, 41], beat: SHAKER, solo: 2, film: 'my-drum-show',
+      chart: ['02 2 12 2 02 2 12 2', '02 2 12 2 02 02 12 2', '0 - 1 - 0 - 1 -', '3 - 3 - 1 1 1 -', '02 2 12 2 02 2 12 2', '02 2 12 2 02 02 12 2', '0 - 1 - 3 3 1 1', '03 - - - 03 - - -'],
+      steps: ['This is the show! Everything you have learned, filmed as you play.', 'At the end the gems stop: that is <b>your drum solo</b>. Play on the beat and use every pad.', 'Watch your video at the end and save it.'] },
+  ] },
+  { name: 'World 5: Sound Lab', label: 'Experiment', blurb: 'A theremin is played without touching it. Raise your hand to play higher, and find out what sound really is.', levels: [
+    { id: 't1', name: 'High and Low', kind: 'Find each note and hold it', type: 'theremin', mode: 'hold', targets: [60, 67, 72, 64, 69, 60], hold: 0.8, par: 35,
+      fact: 'Sound is air shaking back and forth. How many times it shakes in one second is its <b>frequency</b>, counted in <b>hertz (Hz)</b>. Fast shaking sounds high, slow shaking sounds low. Watch the number change as you play.',
+      steps: THEREMIN_STEPS },
+    { id: 't2', name: 'Octave Jump', kind: 'Jump a note up one octave', type: 'theremin', mode: 'hold', targets: [57, 69, 60, 72, 64, 76], hold: 0.8, par: 40,
+      fact: 'When the frequency <b>doubles</b>, you hear the same note, only higher: that jump is called an <b>octave</b>. A is 220 Hz, the next A up is 440 Hz. Check the number on each pair of notes.',
+      steps: THEREMIN_STEPS },
+    { id: 't3', name: 'Follow the Siren', kind: 'Slide along with a siren', type: 'theremin', mode: 'follow', dur: 24, path: t => 66 + 8 * Math.sin(t * Math.PI / 3) * Math.min(1, t / 4),
+      fact: 'A siren slides its frequency up and down without steps. A theremin can do that too, because it has no frets or keys: every frequency in between is there.',
+      steps: ['A glowing ball slides up and down. Keep your note on the ball.', 'Use your right hand for the note. Your left hand, held high, makes it loud; lower it to make it quiet.', 'Score points for every moment you are on the ball.'] },
+    { id: 't4', name: 'Theremin Tune', kind: 'Play a whole tune in the air', type: 'theremin', mode: 'hold', targets: [60, 62, 64, 67, 64, 62, 60, 67, 72], hold: 0.35, par: 40,
+      fact: 'The theremin was invented in 1920 by Leon Theremin. It was one of the first electronic instruments, and you can hear it in old science-fiction films. Players need a very good ear, because there is nothing to touch.',
+      steps: THEREMIN_STEPS },
+  ] },
+  { name: 'World 6: Melody Painter', label: 'Canvas', blurb: 'Paint a tune in the air: high on the canvas is a high note, low is a low note. Then hear your picture.', levels: [
+    { id: 'p1', name: 'Mountain', kind: 'Paint a mountain: up, then down', type: 'paint', shape: 'mountain', guide: true, steps: PAINT_STEPS },
+    { id: 'p2', name: 'Staircase', kind: 'Climb one step at a time', type: 'paint', shape: 'stairs', guide: true, steps: PAINT_STEPS },
+    { id: 'p3', name: 'Ocean Waves', kind: 'Up and down like the sea', type: 'paint', shape: 'waves', guide: true, steps: PAINT_STEPS },
+    { id: 'p4', name: 'Paint What You Hear', kind: 'Hear a tune, then paint its shape', type: 'paint', shape: 'hear', guide: false,
+      steps: ['First a tune plays twice. Listen: does it go up or down?', 'Then paint the shape of the tune as the playhead moves across.', 'You will see the real shape at the end.'] },
+    { id: 'p5', name: 'Free Painting', kind: 'Paint anything and save the music', type: 'paint', shape: 'free', guide: false, track: 'my-melody-painting',
+      steps: ['Paint any shape you like as the playhead moves across.', 'Use the whole canvas: high and low, and gaps for rests.', 'Listen to your painting at the end and save it.'] },
+  ] },
+  { name: 'World 7: Concert Hall', label: 'Concert', blurb: 'You are the conductor. Beat time with your hand and the orchestra follows: how fast, how loud, and who plays.', levels: [
+    { id: 'c1', name: 'Lullaby', kind: 'Slow, small, gentle beats', type: 'conduct',
+      parts: [{ beats: 16, text: 'Slow and soft, like a lullaby', tempo: [40, 80], vol: 'soft' }, { beats: 16, text: 'Still slow, a little louder now', tempo: [40, 84], vol: 'mid' }],
+      fact: 'A conductor does not play an instrument: the orchestra watches the conductor\'s hand. Each downward beat is one beat of the music. <b>Small beats mean quiet</b>, big beats mean loud.',
+      steps: CONDUCT_STEPS },
+    { id: 'c2', name: 'The Chase', kind: 'Speed up, then slow right down', type: 'conduct',
+      parts: [{ beats: 8, text: 'Walking pace', tempo: [70, 115] }, { beats: 16, text: 'The chase! Fast and loud', tempo: [116, 200], vol: 'loud' }, { beats: 8, text: 'Slow down… it got away', tempo: [40, 90], vol: 'soft' }],
+      fact: 'The speed of music is its <b>tempo</b>, counted in beats per minute (BPM). A heart at rest beats about 70 times a minute; a chase scene in a film can go over 140.',
+      steps: CONDUCT_STEPS },
+    { id: 'c3', name: 'Full Orchestra', kind: 'Bring in strings, woodwinds and brass', type: 'conduct',
+      parts: [{ beats: 8, text: 'Strings: conduct on the left', sec: 0 }, { beats: 8, text: 'Woodwinds: conduct in the middle', sec: 1 }, { beats: 8, text: 'Brass: conduct on the right', sec: 2 }, { beats: 8, text: 'Everyone! Big, loud beats', vol: 'loud', all: true }],
+      fact: 'An orchestra has families of instruments. <b>Strings</b> (violins, cellos) sit on the left, <b>woodwinds</b> (flutes) in the middle, and the loud <b>brass</b> (trumpets) behind and to the right.',
+      steps: [...CONDUCT_STEPS.slice(0, 2), 'Where you conduct chooses who plays: left is strings, middle is woodwinds, right is brass. Keys: ← ↓ → choose.'] },
+  ] },
+  { name: 'World 8: Ear Academy', label: 'Class', blurb: 'Train your ears like a musician. The strings are your answer buttons: listen, then pluck your answer.', levels: [
+    { id: 'q1', name: 'Which String?', kind: 'Name the note you hear', type: 'quiz', quiz: 'which', fact: 'Musicians learn to tell notes apart just by listening. Before you start, the four strings play once, low to high.', steps: QUIZ_STEPS },
+    { id: 'q2', name: 'Higher or Lower?', kind: 'Does the second note go up or down?', type: 'quiz', quiz: 'updown', fact: 'Higher notes shake the air faster. On these strings, <b>left is lower</b> and <b>right is higher</b>.', steps: QUIZ_STEPS },
+    { id: 'q3', name: 'Happy or Sad?', kind: 'Major or minor chord', type: 'quiz', quiz: 'mood', fact: 'A <b>major</b> chord usually sounds bright and happy; a <b>minor</b> chord sounds darker, a bit sad. Only one note is different between them!', steps: QUIZ_STEPS },
+    { id: 'q4', name: 'How Many Notes?', kind: 'Count the notes in a quick run', type: 'quiz', quiz: 'count', fact: 'Counting quick notes trains your ear to follow rhythm, which helps when you copy a tune.', steps: QUIZ_STEPS },
+    { id: 'q5', name: 'Same or Different?', kind: 'Spot the changed note', type: 'quiz', quiz: 'same', fact: 'Two tunes play. Sometimes one note in the second tune is changed. Musicians call this <b>melodic memory</b>.', steps: QUIZ_STEPS },
+  ] },
+  { name: 'World 9: Story Studio', label: 'Scene', blurb: 'Make the music for a story, The Lantern Dragon, one scene at a time. Then watch the whole film with your soundtrack.', levels: [
+    { id: 's1', name: 'Moonlit Village', kind: 'Quiet night music', type: 'layers', bpm: 72, voice: 'koto', lanes: lanes(['C', 60], ['D', 62], ['E', 64], ['G', 67]), roots: [36, 43], beat: [['riq', 'x-------x-------']],
+      layers: [{ name: 'your night music', voice: 'koto', col: '#9b7bff' }], track: 'lantern-dragon-scene-1', listenMsg: 'Listen to your scene!',
+      scene: { sky: ['#0b1a3a', '#28407a'], el: 'moon', text: 'Night falls on a village by the river. The moon is round and bright: tomorrow is the Mid-Autumn Festival.' }, steps: SCENE_STEPS },
+    { id: 's2', name: 'The Storm', kind: 'Wind, thunder and rain', type: 'layers', bpm: 92, voice: 'egtr', lanes: lanes(['A', 45], ['C', 48], ['D', 50], ['E', 52]), roots: [33, 31], beat: [['taiko', 'X-------X---x---'], ['riq', 'xxxxxxxxxxxxxxxx']],
+      layers: [{ name: 'your storm music', voice: 'egtr', col: '#2ec4b6' }], track: 'lantern-dragon-scene-2', listenMsg: 'Listen to your scene!',
+      scene: { sky: ['#14141d', '#3b3f55'], el: 'rain', text: 'Suddenly the wind howls. Thunder rolls over the hills and rain hammers on the roofs.' }, steps: SCENE_STEPS },
+    { id: 's3', name: 'The Dragon Wakes', kind: 'Mysterious dragon music', type: 'layers', bpm: 96, voice: 'oud', bassVoice: 'oud', lanes: lanes(['D', 62], ['E♭', 63], ['F♯', 66], ['A', 69]), roots: [38, 39], beat: [['dum', 'X-------X-------'], ['tak', '--X---X-----X---']],
+      layers: [{ name: 'your dragon music', voice: 'oud', col: '#ffc93c' }], track: 'lantern-dragon-scene-3', listenMsg: 'Listen to your scene!',
+      scene: { sky: ['#0d1f24', '#1e4d4a'], el: 'dragon', text: 'Under the river, an old dragon opens one golden eye. Is it angry… or just curious?' }, steps: SCENE_STEPS },
+    { id: 's4', name: 'Festival of Lanterns', kind: 'Happy festival music', type: 'layers', bpm: 108, voice: 'bell', lanes: lanes(['C', 60], ['E', 64], ['G', 67], ['A', 69]), roots: [36, 41, 43, 36],
+      layers: [{ name: 'your festival music', voice: 'bell', col: '#ff6b5a' }], track: 'lantern-dragon-scene-4', listenMsg: 'Listen to your scene!',
+      scene: { sky: ['#2a0e3a', '#7a2f5a'], el: 'lanterns', text: 'The dragon rises, the storm clears, and the whole village dances under a thousand lanterns!' }, steps: SCENE_STEPS },
+    { id: 's5', name: 'Premiere', kind: 'Watch the film with your music', type: 'premiere', film: 'the-lantern-dragon',
+      steps: ['The whole story plays, scene by scene, with the music you made.', 'It is filmed, so you can save it and show your family.', 'Sit back and enjoy the show!'] },
+  ] },
+  { name: 'World 10: Dance Floor', label: 'Dance', blurb: 'Your whole body is the controller. Strike each pose on the beat. Stand back so the camera sees you from head to waist.', levels: [
+    { id: 'dn1', name: 'Warm-up', kind: 'Hands up and clap', type: 'dance', bpm: 76, roots: [36, 43, 45, 41],
+      chart: ['U - C -', 'U - C -', 'U - - -', 'C - - -', 'U - C -', 'U - C -', 'C - U -', 'U - - -'], steps: DANCE_STEPS },
+    { id: 'dn2', name: 'Left, Right', kind: 'Four poses', type: 'dance', bpm: 80, roots: [45, 41, 36, 43],
+      chart: ['L - R -', 'L - R -', 'U - C -', 'U - C -', 'L - L -', 'R - R -', 'U - L -', 'R - C -', 'L - R -', 'U - - -'], steps: DANCE_STEPS },
+    { id: 'dn3', name: 'Dance Party', kind: 'Faster, every beat', type: 'dance', bpm: 88, roots: [36, 43, 45, 41], beat: BEAT_POP,
+      chart: ['L - R -', 'U - C -', 'L R L R', 'U - C -', 'L - R -', 'U C U C', 'L R U C', 'U - - -'], steps: DANCE_STEPS },
+  ] },
+  { name: 'Party: Band Battle', label: 'Battle', party: true, blurb: 'Two players, one band. Make up a tune for the other player to copy. Longer tunes each round!', levels: [
+    { id: 'b1', name: 'String Battle', kind: 'Copy each other\'s tunes on the strings', type: 'battle', steps: BATTLE_STEPS },
+    { id: 'b2', name: 'Drum Battle', kind: 'Copy each other\'s beats on the drums', type: 'battle', drums: true, lanes: DRUMS, steps: BATTLE_STEPS },
+  ] },
 ];
 const ARROW_STEPS = ['The secret tune plays once at the start. Press <b>Hear the code</b> (or H) to hear it again.', 'Play your guess on the strings. Each note gets a clue: <b>✓</b> right, <b>↑</b> the secret note is higher, <b>↓</b> it is lower.', 'Crack it in as few guesses as you can. <b>Clear guess</b> (or Backspace) starts your guess again.'];
 const PEG_STEPS = ['The secret tune plays once at the start. Press <b>Hear the code</b> (or H) to hear it again.', 'Clues are trickier here: a <b style="color:var(--gold)">gold</b> dot means a right note in the right place, a <b>silver</b> dot a right note in the wrong place. You are not told which!', 'Crack it in as few guesses as you can.'];
@@ -197,30 +336,109 @@ WORLDS.forEach((w, wi) => w.levels.forEach((l, i) => {
   if (l.type === 'code') l.steps = l.hint === 'pegs' ? PEG_STEPS : ARROW_STEPS;
   ALL.push(l);
 }));
-const KEY = 'abm.progress.v1';
+// ───── players: each one has their own stars, level, play mode and timing ─────
+// The first player keeps the original progress key, so progress saved before profiles existed is not lost.
+const PKEY = 'abm.players.v1';
+const progKey = id => id === 'p1' ? 'abm.progress.v1' : 'abm.progress.' + id;
+const readJSON = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const newPlayer = (id, name) => ({ id, name, level: 'normal', mode: 'camera', lag: {} });
+let PL = readJSON(PKEY);
+if (!PL || !Array.isArray(PL.list) || !PL.list.length) PL = { cur: 'p1', list: [newPlayer('p1', 'Player 1')] };
+const me = () => PL.list.find(p => p.id === PL.cur) || PL.list[0];
+const savePlayers = () => writeJSON(PKEY, PL);
 let prog = {};
-try { prog = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { prog = {}; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} };
+const loadProg = () => { prog = readJSON(progKey(me().id)) || {}; };
+loadProg();
+const save = () => writeJSON(progKey(me().id), prog);
+const starsOf = id => { const p = id === me().id ? prog : readJSON(progKey(id)) || {}; return Object.values(p).reduce((s, v) => s + ((v && v.stars) || 0), 0); };
+
+// Levels: speed multiplies the tempo; perfect and good are the timing windows in seconds;
+// twins: false turns twin gems into single gems; gap is the time between notes in Echo Echo;
+// extra adds guesses (and listens, when they are limited) in Code Breaker.
+const LEVELS = {
+  easy:   { name: 'Easy',   speed: 0.8,  perfect: 0.16, good: 0.4,  twins: false, gap: 0.75, extra: 2,
+            tune: 0.9, ptol: 2, slack: 12, replays: 99, battle: [3, 3, 4, 4] },
+  normal: { name: 'Normal', speed: 1,    perfect: 0.12, good: 0.3,  twins: true,  gap: 0.6,  extra: 0,
+            tune: 0.6, ptol: 1, slack: 0, replays: 2, battle: [3, 4, 5, 6] },
+  hard:   { name: 'Hard',   speed: 1.15, perfect: 0.09, good: 0.22, twins: true,  gap: 0.5,  extra: -1,
+            tune: 0.4, ptol: 1, slack: -5, replays: 1, battle: [4, 5, 6, 7] },
+};
+// tune: how many semitones off still counts in the Sound Lab; ptol: rows off that still match in Melody Painter;
+// slack: BPM added to each side of a Concert Hall tempo range; replays: per Ear Academy question;
+// battle: tune lengths, one round each, in Band Battle.
+const D = () => LEVELS[me().level] || LEVELS.normal;
+const lag = () => (me().lag && me().lag[G.mode]) || 0;   // seconds this player plucks late in this play mode
+const listensOf = L => L.listens >= 99 ? 99 : Math.max(0, L.listens + D().extra);
+const guessesOf = L => Math.max(L.par + 1, L.max + D().extra);
+
+function drawPlayers() {
+  $('#players').innerHTML = PL.list.map(p =>
+    `<button class="pl${p.id === me().id ? ' on' : ''}" data-pid="${p.id}" aria-pressed="${p.id === me().id}">${esc(p.name)} <span>★ ${starsOf(p.id)}</span></button>`).join('') +
+    `<button class="ghost small" id="addP">+ Add player</button>` +
+    `<button class="ghost small" id="renP">Rename</button>` +
+    (PL.list.length > 1 ? `<button class="ghost small" id="delP">Remove</button>` : '');
+  document.querySelector(`input[name=mode][value=${me().mode === 'mouse' ? 'mouse' : 'camera'}]`).checked = true;
+  document.querySelector(`input[name=level][value=${LEVELS[me().level] ? me().level : 'normal'}]`).checked = true;
+}
+function pickPlayer(id) { PL.cur = id; savePlayers(); loadProg(); drawPlayers(); drawMap(); }
+$('#players').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.pid) return pickPlayer(b.dataset.pid);
+  if (b.id === 'addP') {
+    b.outerHTML = `<form id="addForm"><input id="pName" maxlength="16" placeholder="Name" aria-label="New player's name" required><button>Add</button></form>`;
+    $('#pName').focus();
+  } else if (b.id === 'renP') {
+    const name = (prompt('New name for ' + me().name + ':', me().name) || '').trim().slice(0, 16);
+    if (name) { me().name = name; savePlayers(); drawPlayers(); }
+  } else if (b.id === 'delP') {
+    if (!confirm(`Remove ${me().name} and all of their stars? This cannot be undone.`)) return;
+    try { localStorage.removeItem(progKey(me().id)); } catch (err) {}
+    PL.list = PL.list.filter(p => p.id !== me().id);
+    pickPlayer(PL.list[0].id);
+  }
+});
+$('#players').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('#pName').value.trim().slice(0, 16);
+  if (!name) return;
+  let n = 1;
+  while (PL.list.some(p => p.id === 'p' + n)) n++;
+  const p = newPlayer('p' + n, name);
+  p.mode = me().mode;
+  PL.list.push(p);
+  pickPlayer(p.id);
+});
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { me().mode = r.value; savePlayers(); }));
+document.querySelectorAll('input[name=level]').forEach(r => r.addEventListener('change', () => { me().level = r.value; savePlayers(); }));
 const stars = l => (prog[l.id] && prog[l.id].stars) || 0;
-const unlocked = l => l.idx === 0 || stars(WORLDS[l.world].levels[l.idx - 1]) > 0;   // each world's first mission is always open
+// each world's first mission is always open; in a party world every game is
+const unlocked = l => l.idx === 0 || WORLDS[l.world].party || stars(WORLDS[l.world].levels[l.idx - 1]) > 0;
 const nextOf = l => WORLDS[l.world].levels[l.idx + 1];
+const labelOf = L => L.type === 'code' ? 'Vault' : L.stamp ? 'Stop' : WORLDS[L.world] && WORLDS[L.world].label || 'Mission';
+const short = w => w.name.split(':')[0];
 
 function drawMap() {
+  $('#jump').innerHTML = WORLDS.map((w, wi) => `<a href="#w${wi}">${esc(w.name.split(': ')[1] || w.name)}</a>`).join('');
   $('#worlds').innerHTML = WORLDS.map((w, wi) => {
     const got = w.levels.reduce((s, l) => s + stars(l), 0);
-    return `<div class="world"><h2>${w.name}</h2><p>${w.blurb} <b style="color:var(--gold)">${got}/15 ★</b></p><div class="levels">` +
+    const tally = w.party ? '' : ` <b style="color:var(--gold)">${got}/${w.levels.length * 3} ★</b>`;
+    return `<div class="world" id="w${wi}"><h2>${w.name}</h2><p>${w.blurb}${tally}</p><div class="levels">` +
       w.levels.map(l => {
-        const open = unlocked(l), s = stars(l), label = l.type === 'code' ? 'Vault' : l.stamp ? 'Stop' : 'Mission';
+        const open = unlocked(l), s = stars(l), label = labelOf(l), P = prog[l.id] || {};
+        const st = w.party ? (P.played ? `Played ${P.played}×` : '') : open ? '★'.repeat(s) + '☆'.repeat(3 - s) : '';
         return `<button class="lv ${open ? 'open' : 'lock'}" data-id="${l.id}" ${open ? '' : 'aria-disabled="true"'}>
           <span class="n">${label} ${l.n}${l.stamp && s ? ' · stamped' : ''}</span><b>${l.name}</b><span class="k">${open ? l.kind : 'Get a star in ' + label + ' ' + (l.n - 1) + ' to unlock'}</span>
-          <span class="st" aria-label="${s} of 3 stars">${open ? '★'.repeat(s) + '☆'.repeat(3 - s) : ''}</span></button>`;
+          <span class="st" aria-label="${w.party ? st : s + ' of 3 stars'}">${st}</span></button>`;
       }).join('') + '</div></div>';
   }).join('');
 }
 drawMap();
+drawPlayers();
 $('#worlds').addEventListener('click', e => {
   const b = e.target.closest('.lv.open');
-  if (b) openGame(ALL.find(l => l.id === b.dataset.id));
+  if (b) { G.after = null; openGame(ALL.find(l => l.id === b.dataset.id)); }
 });
 
 // ───── audio: Karplus-Strong strings (adapted from music-maker, MIT), keys, bells, drums ─────
@@ -310,6 +528,9 @@ const DRUM = {
   tak: (t, v = 1) => { noiseHit(t, 2500, 0.3 * v, 0.06); osc('sine', 820, t, 0.05, gainTo(t, 0.25 * v, 0.05)); },
   riq: (t, v = 1) => noiseHit(t, 8500, 0.1 * v, 0.12),
   taiko: (t, v = 1) => { thump(t, 95, 42, 0.3, 1.0 * v, 1.0); noiseHit(t, 300, 0.25 * v, 0.15, 'lowpass'); },
+  tom: (t, v = 1) => thump(t, 190, 95, 0.22, 0.85 * v, 0.5),
+  clap: (t, v = 1) => { for (const d of [0, 0.011, 0.024]) noiseHit(t + d, 1300, 0.32 * v, d ? 0.06 : 0.16, 'bandpass'); },
+  crash: (t, v = 1) => noiseHit(t, 4500, 0.28 * v, 1.5),
   gong: (t, v = 1) => { for (const [r, a] of [[1, 0.35], [2.02, 0.12], [2.76, 0.08]]) osc('sine', 98 * r, t, 3.5, gainTo(t, a * v, 3.5)); },
 };
 function bassNote(t, midi, len, kind) {
@@ -333,8 +554,22 @@ function bell(midi, t, vol = 0.8, ratio = 3.5, dec = 2) {
   const car = osc('sine', fq, t, dec, gainTo(t, 0.22 * vol, dec));
   osc('sine', fq * ratio, t, dec, mg); mg.connect(car.frequency);
 }
+// a held orchestra note: oscillators through a low-pass filter, with an attack and a fade
+function swell(midi, t, vol, o) {
+  const f = A.ctx.createBiquadFilter(), g = A.ctx.createGain(), len = o.dec;
+  f.type = 'lowpass'; f.frequency.setValueAtTime(o.cut0 || o.cut, t); f.frequency.linearRampToValueAtTime(o.cut, t + o.att + 0.05);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.peak * vol, t + o.att); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  f.connect(g); g.connect(A.out);
+  for (const c of o.det || [0]) { const x = osc(o.type, midiHz(midi) * Math.pow(2, c / 1200), t, len, f); if (o.vib) { const l = A.ctx.createOscillator(), lg = A.ctx.createGain(); l.frequency.value = 5.5; lg.gain.value = o.vib; l.connect(lg); lg.connect(x.frequency); l.start(t); l.stop(t + len); } }
+}
+const SWELL = {
+  strings: { type: 'sawtooth', cut: 1700, att: 0.09, dec: 1.3, peak: 0.14, det: [-7, 7] },
+  brass:   { type: 'sawtooth', cut0: 500, cut: 2600, att: 0.05, dec: 0.9, peak: 0.2 },
+  flute:   { type: 'sine', cut: 4000, att: 0.06, dec: 1.0, peak: 0.3, vib: 4 },
+};
 function voice(kind, midi, t, vol = 0.8) {
-  if (kind === 'bass') { pluckKS(midi - 24, t, vol); bassNote(t, midi - 24, 0.7); }
+  if (SWELL[kind]) swell(midi, t, vol, SWELL[kind]);
+  else if (kind === 'bass') { pluckKS(midi - 24, t, vol); bassNote(t, midi - 24, 0.7); }
   else if (kind === 'keys') keys(midi, t, vol);
   else if (kind === 'bell') bell(midi + 12, t, vol);
   else if (kind === 'gamelan') bell(midi, t, vol * 1.3, 2.76, 2.4);
@@ -345,59 +580,93 @@ function voice(kind, midi, t, vol = 0.8) {
 let LANES = CEGA.map((l, i) => ({ ...l, col: COLS[i] }));
 const INTRO = 2, FALL = 2.2;
 const G = { L: ALL[0], on: false, t0: 0, spb: 0.5, bar: 2, end: 0, notes: [], events: [], ei: 0, score: 0, pts: 0, combo: 0, best: 0,
-  cnt: { p: 0, g: 0, m: 0 }, solo: 0, vib: [0, 0, 0, 0], last: [0, 0, 0, 0], parts: [], pops: [], tips: [], mode: 'mouse', timer: 0,
+  cnt: { p: 0, g: 0, m: 0 }, sol: { n: 0, on: 0, used: new Set(), last: -1, run: 0 }, cal: [], vib: [0, 0, 0, 0], last: [-1, -1, -1, -1], parts: [], pops: [], tips: [], mode: 'mouse', timer: 0,
   echo: null, lay: null, code: null, film: null };
 const songT = () => A.ctx ? A.ctx.currentTime - G.t0 : 0;
-if (location.search.includes('test')) window.__abm = { G, songT };
+// Game types added after the first three worlds plug in here. Each may have:
+// start(L), draw(now, dt), result() → { stars, line, tip, stats, title?, keep? }, and optionally
+// lanes: false (no strings), silent (strings make no sound), input(lane, t), key(e) → handled,
+// down(point), sched(now), open(L) for the intro, stop() and done(R) when the round ends.
+const TYPES = {};
+if (location.search.includes('test')) window.__abm = { G, songT, TYPES, me, D, classifyPose, sweep, pluck, get LANES() { return LANES; } };
 
 // ───── rhythm missions ─────
 const swingAt = (slot8, L) => (slot8 % 2 ? (L.swing || 0) * G.spb / 2 : 0);
 function parseChart(L) {
   const out = [];
   L.chart.forEach((bar, b) => bar.split(' ').forEach((slot, s) => {
-    if (slot !== '-') for (const c of slot) out.push({ t: (INTRO + b) * G.bar + s * G.spb / 2 + swingAt(s, L), lane: +c, done: false });
+    if (slot !== '-') for (const c of D().twins ? slot : slot[0]) out.push({ t: (INTRO + b) * G.bar + s * G.spb / 2 + swingAt(s, L), lane: +c, done: false });
   }));
   return out;
 }
+// The backing of bar b (its 16 steps start at bt): the beat's drum parts, then the bass on beats 1 and 3.
+function barEvents(L, beat, b, bt, root) {
+  const ev = [], st = G.spb / 4;
+  for (const [snd, pat] of beat) for (let s = 0; s < 16; s++) {
+    const c = pat[(b * 16 + s) % pat.length];
+    if (c !== '-') ev.push([bt + s * st + (s % 4 === 2 ? swingAt(1, L) : 0), snd, c === 'X' ? 1 : 0.55]);
+  }
+  if (root != null) ev.push([bt, 'bass', root, 1.2], [bt + 2 * G.spb, 'bass', root, 1.2]);
+  return ev;
+}
 function rhythmEvents(L) {
-  const ev = [], body = L.chart.length + (L.solo || 0), bars = INTRO + body + 1, st = G.spb / 4, beat = L.beat || BEAT_POP;
+  const ev = [], body = L.chart.length + (L.solo || 0), bars = INTRO + body + 1, beat = L.beat || BEAT_POP;
   for (let b = 0; b < bars; b++) {
     const bt = b * G.bar, root = b < INTRO ? L.roots[0] : L.roots[(b - INTRO) % L.roots.length];
     if (b === bars - 1) { ev.push([bt, 'kick'], [bt, 'bass', L.roots[0], 2], [bt, 'strum']); break; }
-    for (const [snd, pat] of beat) for (let s = 0; s < 16; s++) {
-      const c = pat[(b * 16 + s) % pat.length];
-      if (c !== '-') ev.push([bt + s * st + (s % 4 === 2 ? swingAt(1, L) : 0), snd, c === 'X' ? 1 : 0.55]);
-    }
-    ev.push([bt, 'bass', root, 1.2], [bt + 2 * G.spb, 'bass', root, 1.2]);
+    ev.push(...barEvents(L, beat, b, bt, root));
   }
   return ev.sort((a, b) => a[0] - b[0]);
 }
+// a lane plays its drum (drum lanes) or its note in the given voice
+function laneSound(kind, lane, at, vol = 0.75) {
+  if (lane.drum) DRUM[lane.drum](at, vol + 0.15); else voice(kind, lane.midi, at, vol);
+}
 function playEvent(e, at) {
-  const [, k, a, b] = e;
+  const [, k, a, b, c] = e;
   if (DRUM[k]) DRUM[k](at, a == null ? 1 : a);
   else if (k === 'bass') bassNote(at, a, b, G.L.bassVoice);
   else if (k === 'strum') LANES.forEach((l, i) => voice(G.L.voice || 'harp', l.midi, at + i * 0.05, 0.5));
-  else if (k === 'note') voice(a, b.midi, at, 0.75);
+  else if (k === 'note') laneSound(a, b, at);
+  else if (k === 'tone') voice(a, b, at, c == null ? 0.75 : c);   // [t, 'tone', voice, midi, volume]
 }
 function schedule() {
   const now = songT();
+  if (TYPES[G.L.type] && TYPES[G.L.type].sched) TYPES[G.L.type].sched(now);
   if (G.L.type === 'layers') layerSchedule(now);
   while (G.ei < G.events.length && G.events[G.ei][0] < now + 0.15) { const e = G.events[G.ei++]; playEvent(e, G.t0 + e[0]); }
 }
 const soloSpan = () => { const s = (INTRO + G.L.chart.length) * G.bar; return [s, s + (G.L.solo || 0) * G.bar]; };
+// t is already corrected for the player's timing (see lag)
 function judge(i, t) {
   const [s0, s1] = soloSpan();
-  if (t >= s0 && t < s1) { G.solo++; G.score += 20; burst(laneX(i), hitY(), LANES[i].col, 10); return; }
+  if (t >= s0 && t < s1) return soloNote(i, t - s0);
   let best = null;
-  for (const n of G.notes) if (!n.done && n.lane === i && Math.abs(n.t - t) < 0.3 && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n;
+  for (const n of G.notes) if (!n.done && n.lane === i && Math.abs(n.t - t) < D().good && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n;
   if (!best) return;
   best.done = true;
-  const perfect = Math.abs(best.t - t) < 0.12;
+  const perfect = Math.abs(best.t - t) < D().perfect;
   G.pts += perfect ? 100 : 50; G.cnt[perfect ? 'p' : 'g']++;
   G.combo++; G.best = Math.max(G.best, G.combo);
   G.score += (perfect ? 100 : 50) + Math.min(G.combo, 10) * 5;
   popText(laneX(i), hitY() - 50, perfect ? 'Perfect!' : 'Good', LANES[i].col);
   burst(laneX(i), hitY(), LANES[i].col, perfect ? 26 : 14);
+}
+// Solo: notes on the beat score more than notes between beats, each string used earns a bonus once,
+// the same string more than 3 times in a row scores nothing, and only 8 notes per bar count, so mashing does not win.
+function soloNote(i, dt) {
+  const S = G.sol, grid = G.spb / 2, slot = Math.round(dt / grid);
+  burst(laneX(i), hitY(), LANES[i].col, 10);
+  if (S.n >= 8 * G.L.solo) return;
+  S.n++;
+  S.run = i === S.last ? S.run + 1 : 1; S.last = i;
+  if (S.run > 3) { if (S.run === 4) popText(laneX(i), hitY() - 50, 'Mix it up!', '#c9bde6'); return; }
+  const on = Math.abs(dt - slot * grid - swingAt(slot, G.L)) < D().perfect;
+  let pts = on ? 30 : 10;
+  if (on) S.on++;
+  if (!S.used.has(i)) { S.used.add(i); pts += 40; if (S.used.size > 1) popText(laneX(i), hitY() - 80, 'New string!', LANES[i].col); }
+  else if (on) popText(laneX(i), hitY() - 50, 'On beat!', LANES[i].col);
+  G.score += pts;
 }
 function miss(n) { n.done = true; G.cnt.m++; G.combo = 0; popText(laneX(n.lane), hitY() + 40, 'Miss', '#c9bde6'); }
 
@@ -415,8 +684,9 @@ function echoRound() { const E = G.echo; E.seq = randomTune(G.L.lens[E.round]); 
 function echoDemo(wait) {
   const E = G.echo, now = songT();
   E.phase = 'demo'; E.pos = 0; E.lit = [];
-  E.seq.forEach((c, k) => { const t = now + wait + k * 0.6; E.lit.push({ c, t }); voice('harp', LANES[c].midi, G.t0 + t); });
-  E.turnAt = now + wait + E.seq.length * 0.6;
+  const gap = D().gap;
+  E.seq.forEach((c, k) => { const t = now + wait + k * gap; E.lit.push({ c, t }); voice('harp', LANES[c].midi, G.t0 + t); });
+  E.turnAt = now + wait + E.seq.length * gap;
 }
 function echoPluck(i) {
   const E = G.echo;
@@ -448,31 +718,41 @@ function echoTick(now) {
 }
 
 // ───── Lo-fi Layers ─────
-// Loops of 2 bars: 0 get ready, 1 record bass, 2 ready, 3 record keys, 4 ready, 5 record bells, 6-7 listen, then done.
-const LOOPS = 8;
+// Loops of 2 bars: for each layer a get-ready loop then a recording loop, then 2 loops to listen.
+// Lo-fi Layers has 3 layers (bass, keys, bells); a drum lab or a story scene can have fewer, and its own beat.
+const loopsOf = L => 2 * L.layers.length + 2;
+const bassLayer = L => L.layers.findIndex(l => l.voice === 'bass');
+// The beat of one 2-bar loop starting at L0, plus the plain bass line when wanted.
+function loopBeat(L0, withBass) {
+  const ev = [], spb = G.spb, L = G.L;
+  for (let b = 0; b < 2; b++) {
+    const bt = L0 + b * G.bar, root = L.roots[b % L.roots.length];
+    if (L.beat) { ev.push(...barEvents(L, L.beat, b, bt, withBass ? root : null)); continue; }
+    for (let i = 0; i < 8; i++) ev.push([bt + i * spb / 2 + (i % 2 ? 0.04 : 0), 'hat', 0.6]);
+    ev.push([bt, 'kick'], [bt + 2.5 * spb, 'kick'], [bt + spb, 'snare', 0.66], [bt + 3 * spb, 'snare', 0.66]);
+    if (withBass) ev.push([bt, 'bass', root, 1.6]);
+  }
+  return ev;
+}
+const layerNotes = (L0, k, ns) => ns.map(n => [L0 + n.q * G.spb / 2, 'note', G.L.layers[k].voice, LANES[n.lane]]);
 function layerSchedule(now) {
-  const Y = G.lay, len = 2 * G.bar, spb = G.spb;
-  while (Y.next * len < now + 0.15 && Y.next < LOOPS) {
+  const Y = G.lay, len = 2 * G.bar, spb = G.spb, n = G.L.layers.length, bl = bassLayer(G.L);
+  while (Y.next * len < now + 0.15 && Y.next < loopsOf(G.L)) {
     const L0 = Y.next * len;
-    for (let b = 0; b < 2; b++) {
-      const bt = L0 + b * G.bar, root = G.L.roots[b];
-      for (let i = 0; i < 8; i++) G.events.push([bt + i * spb / 2 + (i % 2 ? 0.04 : 0), 'hat', 0.6]);
-      G.events.push([bt, 'kick'], [bt + 2.5 * spb, 'kick'], [bt + spb, 'snare', 0.66], [bt + 3 * spb, 'snare', 0.66]);
-      if (!Y.notes[0].length || Y.next < 2) G.events.push([bt, 'bass', root, 1.6]);
-    }
+    G.events.push(...loopBeat(L0, bl < 0 || !Y.notes[bl].length || Y.next < 2 * bl + 2));
     Y.notes.forEach((ns, k) => {
       if (Y.next <= 2 * k + 1) return;   // a layer plays back once it has been recorded
-      for (const n of ns) G.events.push([L0 + n.q * spb / 2, 'note', G.L.layers[k].voice, LANES[n.lane]]);
+      G.events.push(...layerNotes(L0, k, ns));
     });
-    if (Y.next === 0 || Y.next === 2 || Y.next === 4) for (let i = 0; i < 4; i++) G.events.push([L0 + G.bar + i * spb, 'hat', 2]);   // count-in clicks
+    if (Y.next % 2 === 0 && Y.next < 2 * n) for (let i = 0; i < 4; i++) G.events.push([L0 + G.bar + i * spb, 'hat', 2]);   // count-in clicks
     G.events.sort((a, b) => a[0] - b[0]);
     G.events = G.events.slice(G.ei); G.ei = 0;
     Y.next++;
   }
 }
 function layerPhase(now) {
-  const len = 2 * G.bar, k = Math.floor(now / len);
-  return { loop: k, layer: Math.min(2, Math.floor(k / 2)), rec: k < 6 && k % 2 === 1, pos: (now % len) / len };
+  const len = 2 * G.bar, k = Math.floor(now / len), n = G.L.layers.length;
+  return { loop: k, layer: Math.min(n - 1, Math.floor(k / 2)), rec: k < 2 * n && k % 2 === 1, listen: k >= 2 * n, pos: (now % len) / len };
 }
 function layerPluck(i, now) {
   const P = layerPhase(now);
@@ -481,9 +761,49 @@ function layerPluck(i, now) {
   if (!ns.some(n => n.q === q && n.lane === i)) { ns.push({ q, lane: i }); G.score += 25; }
   burst(laneX(i), hitY(), G.L.layers[P.layer].col, 10);
 }
+// Renders the finished track (4 loops with every layer, then a last hit) in an offline audio context.
+// The synth functions draw on A.ctx and A.out, so these point at the offline context while the notes are scheduled.
+function renderTrack(notes) {
+  const len = 2 * G.bar, loops = 4, end = loops * len;
+  const ev = [[end, 'kick'], [end, 'bass', G.L.roots[0], 2]];
+  for (let k = 0; k < loops; k++) {
+    const bl = bassLayer(G.L);
+    ev.push(...loopBeat(k * len, bl < 0 || !notes[bl].length));
+    notes.forEach((ns, j) => ev.push(...layerNotes(k * len, j, ns)));
+  }
+  return renderEvents(ev, end + 2.6);
+}
+// Plays a list of events into an offline audio context of the given length (seconds) and returns the rendered buffer.
+function renderEvents(ev, len) {
+  const sr = A.ctx.sampleRate, off = new OfflineAudioContext(1, Math.ceil(sr * len), sr);
+  const live = { ctx: A.ctx, out: A.out };
+  try {
+    A.ctx = off;
+    const comp = off.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    A.out = off.createGain(); A.out.gain.value = 0.9;
+    A.out.connect(comp); comp.connect(off.destination);
+    for (const e of ev) playEvent(e, e[0] + 0.05);
+  } finally { A.ctx = live.ctx; A.out = live.out; }
+  return off.startRendering();
+}
+function wavBlob(buf) {
+  const d = buf.getChannelData(0), n = d.length, v = new DataView(new ArrayBuffer(44 + n * 2));
+  let peak = 1e-6;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const gain = 0.89 / peak;   // bring the loudest moment to about -1 dB, so nothing clips
+  for (let i = 0; i < n; i++) d[i] *= gain;
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, d[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return new Blob([v], { type: 'audio/wav' });
+}
 
 // ───── Code Breaker ─────
-function playTune(seq, wait = 0.2, gap = 0.5) {
+function playTune(seq, wait = 0.2, gap = D().gap - 0.1) {
   const now = A.ctx.currentTime;
   seq.forEach((c, k) => voice('harp', LANES[c].midi, now + wait + k * gap, 0.8));
   return wait + seq.length * gap;
@@ -495,7 +815,7 @@ function codeStart() {
 function hear() {
   const C = G.code;
   if (!G.on || !C || C.phase === 'end') return;
-  if (C.used >= G.L.listens) { popText(W / 2, H * 0.5, 'No listens left', '#c9bde6'); return; }
+  if (C.used >= listensOf(G.L)) { popText(W / 2, H * 0.5, 'No listens left', '#c9bde6'); return; }
   C.used++; C.phase = 'listen'; C.cur = [];
   C.until = songT() + playTune(C.secret);
 }
@@ -518,7 +838,7 @@ function codePluck(i) {
     popText(W / 2, H * 0.5, 'Unlocked!', '#ffd166');
     C.until = songT() + playTune(s, 0.5, 0.25) + 0.8;
     LANES.forEach((l, k) => burst(laneX(k), hitY(), l.col, 20));
-  } else if (C.rows.length >= G.L.max) {
+  } else if (C.rows.length >= guessesOf(G.L)) {
     C.phase = 'end'; popText(W / 2, H * 0.5, 'Out of guesses', '#c9bde6');
     C.until = songT() + playTune(s, 0.6) + 0.8;
   } else { C.phase = 'pause'; C.until = songT() + 0.4; }
@@ -546,23 +866,34 @@ const zone = () => Math.max(60, H * 0.16);
 function currentVoice(now) {
   if (G.L.type !== 'layers' || !G.on) return G.L.voice || 'harp';
   const P = layerPhase(now);
-  return P.loop < 6 ? G.L.layers[P.layer].voice : 'keys';
+  return !P.listen ? G.L.layers[P.layer].voice : G.L.layers[G.L.layers.length - 1].voice;
 }
 function pluck(i) {
   if (!A.ctx) return;
   const now = A.ctx.currentTime;
   if (now - G.last[i] < 0.12) return;   // ignore jitter right after a pluck
   G.last[i] = now; G.vib[i] = 1;
-  const t = now - G.t0;
-  voice(currentVoice(t), LANES[i].midi, now);
+  const t = now - G.t0, T = TYPES[G.L.type];
+  if (!T || !T.silent) laneSound(currentVoice(t), LANES[i], now);
   if (!G.on) return;
-  if (G.L.type === 'rhythm') judge(i, t);
+  if (T) { if (T.input) T.input(i, t); }
+  else if (G.L.type === 'rhythm') judge(i, t - lag());
   else if (G.L.type === 'echo') echoPluck(i);
   else if (G.L.type === 'code') codePluck(i);
-  else layerPluck(i, t);
+  else if (G.L.type === 'calib') G.cal.push({ lane: i, t });
+  else layerPluck(i, t - lag());
 }
+const lanesOn = () => !(TYPES[G.L.type] && TYPES[G.L.type].lanes === false);
+const padW = () => W * 0.09;
 function sweep(a, b) {
+  if (!lanesOn()) return;
   const y0 = hitY(), z = zone();
+  if (G.L.drums) {   // a drum is hit by moving down through the gold line over its pad
+    if (!(a.y < y0 && b.y >= y0)) return;
+    const x = a.x + (b.x - a.x) * (y0 - a.y) / (b.y - a.y);
+    LANES.forEach((l, i) => { if (Math.abs(x - laneX(i)) < padW()) pluck(i); });
+    return;
+  }
   LANES.forEach((l, i) => {
     const x = laneX(i);
     if ((a.x - x) * (b.x - x) >= 0) return;
@@ -587,17 +918,21 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('pointerleave', () => { lastP = null; if (G.mode === 'mouse') G.tips = []; });
 cv.addEventListener('pointerdown', e => {
-  if (Math.abs(e.offsetY - hitY()) > zone()) return;
-  LANES.forEach((l, i) => { if (Math.abs(e.offsetX - laneX(i)) < 36) pluck(i); });
+  const T = TYPES[G.L.type];
+  if (T && T.down) return T.down({ x: e.offsetX, y: e.offsetY });
+  if (!lanesOn() || Math.abs(e.offsetY - hitY()) > zone()) return;
+  LANES.forEach((l, i) => { if (Math.abs(e.offsetX - laneX(i)) < (G.L.drums ? padW() : 36)) pluck(i); });
 });
 function clearGuess() { if (G.code && G.code.phase === 'play') G.code.cur = []; }
 addEventListener('keydown', e => {
   if (!$('#game').classList.contains('on')) return;
+  if (e.key === 'Escape') return toMap();
+  const T = TYPES[G.L.type];
+  if (T && T.key && G.on && T.key(e)) return;
   const i = 'dfjk'.indexOf(e.key.toLowerCase());
   if (i >= 0 && !e.repeat) pluck(i);
   if (G.L.type === 'code' && e.key.toLowerCase() === 'h') hear();
   if (G.L.type === 'code' && e.key === 'Backspace') { e.preventDefault(); clearGuess(); }
-  if (e.key === 'Escape') toMap();
 });
 $('#hear').addEventListener('click', hear);
 $('#clear').addEventListener('click', clearGuess);
@@ -609,12 +944,14 @@ const TRACKER = {
   model: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
 };
 const cam = { video: $('#cam'), tracker: null, lastVT: -1, prev: [] };
-async function startCamera(say) {
-  if (cam.tracker) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no camera API');
-  say('Waiting for camera permission…');
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
-  cam.video.srcObject = stream; await cam.video.play();
+async function startCamera(say, hands = true) {
+  if (!cam.video.srcObject) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no camera API');
+    say('Waiting for camera permission…');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    cam.video.srcObject = stream; await cam.video.play();
+  }
+  if (!hands || cam.tracker) return;
   say('Loading the hand tracker…');
   const vision = await import(TRACKER.bundle);
   const files = await vision.FilesetResolver.forVisionTasks(TRACKER.wasm);
@@ -629,6 +966,7 @@ function fit() {
 }
 function readHands() {
   const v = cam.video;
+  if (TYPES[G.L.type] && TYPES[G.L.type].pose) return readPose();
   if (!cam.tracker || v.readyState < 2 || v.currentTime === cam.lastVT) return;
   cam.lastVT = v.currentTime;
   const res = cam.tracker.detectForVideo(v, performance.now()), f = fit();
@@ -642,7 +980,7 @@ function readHands() {
 }
 
 // ───── filming (Garage Gig) ─────
-function startFilm() {
+function startFilm(name = 'my-music-video') {
   G.film = null; $('#vid').innerHTML = '';
   if (!window.MediaRecorder || !cv.captureStream) return;
   try {
@@ -653,28 +991,759 @@ function startFilm() {
     r.onstop = () => {
       const blob = new Blob(chunks, { type: r.mimeType || 'video/webm' }), url = URL.createObjectURL(blob);
       const ext = (r.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
-      $('#vid').innerHTML = `<video controls playsinline src="${url}"></video><a href="${url}" download="my-garage-gig.${ext}">Save my music video</a>`;
+      $('#vid').innerHTML = `<video controls playsinline src="${url}"></video><a href="${url}" download="${name}.${ext}">Save my music video</a>`;
     };
     r.start(1000); G.film = r;
   } catch (e) { G.film = null; }
 }
 
+// ───── helpers for the newer worlds ─────
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const noteName = m => NOTE_NAMES[((Math.round(m) % 12) + 12) % 12] + (Math.floor(Math.round(m) / 12) - 1);
+function wrapText(s, x, y, maxW, lh, size = 20, col = '#fff7ea') {
+  cx.font = `500 ${size}px Fredoka, sans-serif`; cx.fillStyle = col; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  const words = s.split(' '), lines = [];
+  let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (cx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  lines.forEach((l, i) => cx.fillText(l, x, y + i * lh));
+  return lines.length;
+}
+function pill(x, y, text, bg, fg = '#1b1240', size = 18) {
+  cx.font = `700 ${size}px Fredoka, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  const w = cx.measureText(text).width + 28, h = size + 18;
+  cx.fillStyle = bg; cx.beginPath(); cx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); cx.fill();
+  cx.fillStyle = fg; cx.fillText(text, x, y + 1);
+}
+const darkStage = () => { cx.fillStyle = 'rgba(18,10,44,.35)'; cx.fillRect(0, 0, W, H); };
+
+// ───── World 5: Sound Lab (theremin) ─────
+// Height sets the pitch: the bottom of the screen is C3, the top C6, evenly in semitones.
+const TH = { lo: 48, hi: 84 };
+const thY = m => H * 0.88 - (m - TH.lo) / (TH.hi - TH.lo) * H * 0.76;
+const thMidi = y => TH.lo + (H * 0.88 - y) / (H * 0.76) * (TH.hi - TH.lo);
+TYPES.theremin = {
+  lanes: false,
+  start(L) {
+    const c = A.ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), g = c.createGain(), g2 = c.createGain();
+    o1.type = 'sine'; o2.type = 'triangle'; g2.gain.value = 0.22;
+    lfo.frequency.value = 5.5; lg.gain.value = 3; lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+    g.gain.value = 0; o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(A.out);
+    for (const o of [o1, o2, lfo]) o.start();
+    G.th = { o1, o2, lfo, g, midi: null, vol: 0, k: 0, held: 0, inTune: 0, kc: 60, keys: false, doneAt: null, top: 0 };
+    G.end = L.mode === 'follow' ? L.dur + 1 : Math.max(90, L.par * 3);
+  },
+  key(e) {
+    const k = e.key;
+    if (k !== 'ArrowUp' && k !== 'ArrowDown') return false;
+    e.preventDefault();
+    const S = G.th; S.keys = true; S.kc = clamp(S.kc + (k === 'ArrowUp' ? 0.5 : -0.5), TH.lo, TH.hi);
+    return true;
+  },
+  stop() {
+    const S = G.th;
+    if (!S || !S.g) return;
+    const t = A.ctx.currentTime;
+    S.g.gain.setTargetAtTime(0, t, 0.05);
+    for (const o of [S.o1, S.o2, S.lfo]) try { o.stop(t + 0.4); } catch (e) {}
+    S.g = null;
+  },
+  draw(now, dt) {
+    const S = G.th, L = G.L, tol = D().tune;
+    if (!S.g) return;
+    darkStage();
+    // the hand furthest right plays the note; with two hands, the left one sets the volume
+    const tips = G.tips.slice().sort((a, b) => a.x - b.x);
+    let midi = null, vol = 0, px = W * 0.62;
+    if (tips.length) {
+      const p = tips[tips.length - 1];
+      midi = clamp(thMidi(p.y), TH.lo, TH.hi); px = p.x;
+      vol = tips.length > 1 ? clamp((H * 0.88 - tips[0].y) / (H * 0.76), 0.05, 1) : 0.8;
+    } else if (S.keys) { midi = S.kc; vol = 0.8; }
+    S.midi = midi; S.vol = vol;
+    const t = A.ctx.currentTime;
+    if (midi != null) { const f = midiHz(midi); S.o1.frequency.setTargetAtTime(f, t, 0.02); S.o2.frequency.setTargetAtTime(f, t, 0.02); S.top = Math.max(S.top, f); }
+    S.g.gain.setTargetAtTime(midi != null ? vol * 0.32 : 0, t, 0.05);
+    // the note lines: every white key, with the Cs labelled
+    for (let m = TH.lo; m <= TH.hi; m++) {
+      const nm = ((m % 12) + 12) % 12;
+      if (![0, 2, 4, 5, 7, 9, 11].includes(nm)) continue;
+      const y = thY(m);
+      cx.fillStyle = nm === 0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.1)'; cx.fillRect(W * 0.06, y, W * 0.88, nm === 0 ? 2 : 1);
+      if (nm === 0) { cx.fillStyle = '#c9bde6'; cx.font = '600 15px Fredoka, sans-serif'; cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillText(`${noteName(m)} · ${Math.round(midiHz(m))} Hz`, W * 0.065, y - 11); }
+    }
+    let target = null, onIt = false;
+    if (L.mode === 'hold' && S.k < L.targets.length) {
+      target = L.targets[S.k];
+      const y1 = thY(target + tol), y2 = thY(target - tol), need = L.hold;
+      onIt = midi != null && vol > 0.12 && Math.abs(midi - target) <= tol;
+      S.held = onIt ? S.held + dt : Math.max(0, S.held - dt * 0.6);
+      cx.fillStyle = onIt ? 'rgba(255,209,102,.35)' : 'rgba(255,209,102,.16)'; cx.fillRect(W * 0.06, y1, W * 0.88, y2 - y1);
+      cx.fillStyle = '#ffd166'; cx.fillRect(W * 0.06, y1, W * 0.88 * Math.min(1, S.held / need), y2 - y1);
+      pill(W * 0.86, (y1 + y2) / 2, `${noteName(target)} · ${Math.round(midiHz(target))} Hz`, '#ffd166');
+      if (S.held >= need) {
+        G.score += 200 + Math.max(0, Math.round(100 - now * 2));
+        popText(W / 2, (y1 + y2) / 2 - 30, pick(['Got it!', 'Spot on!', 'Yes!']), '#ffd166');
+        bell(target + 12, t + 0.02, 0.5);
+        S.k++; S.held = 0;
+        if (S.k >= L.targets.length) { S.doneAt = now; return finish(); }
+      }
+      bigText(`Note ${S.k + 1} of ${L.targets.length}`, H * 0.06, 22, '#c9bde6');
+    } else if (L.mode === 'follow') {
+      const tt = Math.max(0, now - 1);
+      target = L.path(tt);
+      cx.strokeStyle = 'rgba(255,209,102,.5)'; cx.lineWidth = 3; cx.beginPath();   // the road ahead
+      for (let k = 0; k <= 40; k++) { const s = tt + k * 0.1, x = W * 0.5 + k * W * 0.011, y = thY(L.path(s)); k ? cx.lineTo(x, y) : cx.moveTo(x, y); }
+      cx.stroke();
+      onIt = midi != null && vol > 0.12 && Math.abs(midi - target) <= tol * 1.6;
+      if (now > 1) { if (onIt) S.inTune += dt; G.score = Math.round(S.inTune * 40); }
+      cx.fillStyle = onIt ? '#ffd166' : '#ffd16688'; cx.shadowColor = '#ffd166'; cx.shadowBlur = onIt ? 30 : 10;
+      cx.beginPath(); cx.arc(W * 0.5, thY(target), 22, 0, 7); cx.fill(); cx.shadowBlur = 0;
+      bigText(`${Math.max(0, Math.ceil(L.dur + 1 - now))} s`, H * 0.06, 22, '#c9bde6');
+      $('#prog').style.width = clamp(now / (L.dur + 1) * 100, 0, 100) + '%';
+      if (now >= L.dur + 1) return finish();
+    }
+    if (L.mode === 'hold') $('#prog').style.width = (S.k / L.targets.length * 100) + '%';
+    // the player's note
+    if (midi != null) {
+      const y = thY(midi);
+      cx.strokeStyle = onIt ? '#7be495' : '#fff7ea'; cx.lineWidth = 3; cx.setLineDash([8, 8]);
+      cx.beginPath(); cx.moveTo(W * 0.06, y); cx.lineTo(W * 0.94, y); cx.stroke(); cx.setLineDash([]);
+      bigText(`${noteName(midi)} · ${Math.round(midiHz(midi))} Hz`, H * 0.13, 40, onIt ? '#7be495' : '#fff7ea');
+    } else bigText(G.mode === 'camera' ? 'Show your hand to play' : 'Move the mouse here, or use ↑ ↓', H * 0.13, 32, '#c9bde6');
+    // volume meter
+    cx.fillStyle = 'rgba(255,255,255,.15)'; cx.fillRect(W * 0.02, H * 0.12, 12, H * 0.76);
+    cx.fillStyle = '#2ec4b6'; cx.fillRect(W * 0.02, H * 0.88 - H * 0.76 * vol, 12, H * 0.76 * vol);
+    $('#combo').textContent = 'Volume ' + Math.round(vol * 100) + '%';
+    if (now > G.end) finish();
+  },
+  result() {
+    const S = G.th, L = G.L;
+    if (L.mode === 'follow') {
+      const pct = S.inTune / L.dur;
+      return { stars: pct >= 0.8 ? 3 : pct >= 0.6 ? 2 : pct >= 0.4 ? 1 : 0, line: `You stayed on the siren ${Math.round(pct * 100)}% of the time.`,
+        tip: 'Move slowly and watch the road ahead: the ball goes where the line goes.',
+        stats: [['On the ball', Math.round(pct * 100) + '%'], ['Highest note', Math.round(S.top) + ' Hz'], ['Time', L.dur + ' s'], ['Score', G.score]] };
+    }
+    const n = L.targets.length, secs = S.doneAt == null ? null : Math.round(S.doneAt);
+    return { stars: secs == null ? 0 : secs <= L.par ? 3 : secs <= L.par * 1.6 ? 2 : 1,
+      line: secs == null ? `You found ${S.k} of ${n} notes.` : `All ${n} notes in ${secs} seconds.`,
+      tip: 'Move slowly near the gold band, then keep your hand still until the band fills up.',
+      stats: [['Notes found', `${S.k}/${n}`], ['Time', secs == null ? '–' : secs + ' s'], ['3 stars in', L.par + ' s'], ['Highest note', Math.round(S.top) + ' Hz']] };
+  },
+};
+
+// ───── World 6: Melody Painter ─────
+// 8 rows of a pentatonic scale (low to high) and 16 steps across, one per eighth note.
+const PAINT_ROWS = [60, 62, 64, 67, 69, 72, 74, 76];
+const PAINT_BEAT = [['kick', 'X-------X-------'], ['riq', '--x---x---x---x-']];
+function paintShape(s) {
+  if (s === 'mountain') return [0, 1, 2, 3, 4, 5, 6, 7, 7, 6, 5, 4, 3, 2, 1, 0];
+  if (s === 'stairs') return [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7];
+  if (s === 'waves') return Array.from({ length: 16 }, (_, k) => Math.round(3.5 + 3 * Math.sin(k * Math.PI / 4)));
+  if (s === 'hear') {   // a random tune of 8 quarter notes that moves by small steps
+    const q = []; let r = 2 + Math.floor(Math.random() * 4);
+    for (let k = 0; k < 8; k++) { q.push(r, r); r = clamp(r + pick([-2, -1, 1, 2]), 0, 7); }
+    return q;
+  }
+  return null;
+}
+const paintBox = () => ({ x0: W * 0.12, x1: W * 0.9, y0: H * 0.2, y1: H * 0.86 });
+const paintRowY = r => { const b = paintBox(); return b.y1 - (r + 0.5) * (b.y1 - b.y0) / 8; };
+const paintStepX = k => { const b = paintBox(); return b.x0 + (k + 0.5) * (b.x1 - b.x0) / 16; };
+TYPES.paint = {
+  lanes: false,
+  start(L) {
+    const step = G.spb / 2, pass = 16 * step, target = paintShape(L.shape);
+    const demo = L.shape === 'hear' ? 2 * pass + 0.6 : 0, p0 = demo + G.bar, b0 = p0 + pass + 0.5;
+    G.pt = { target, paint: Array(16).fill(null), k: 0, kr: 3, keys: false, step, pass, demo, p0, b0, queued: false };
+    G.end = b0 + 2 * pass + 0.4;
+    const ev = [];
+    if (target && L.shape === 'hear') for (let r = 0; r < 2; r++) for (let k = 0; k < 16; k += 2) ev.push([r * pass + k * step + 0.3, 'tone', 'harp', PAINT_ROWS[target[k]], 0.8]);
+    for (let b = 0; b < 4; b++) ev.push([demo + b * G.spb, 'hat', 2]);   // count-in
+    const bars = Math.ceil((G.end - p0) / G.bar);
+    for (let b = 0; b < bars; b++) ev.push(...barEvents(L, PAINT_BEAT, b, p0 + b * G.bar, b % 2 ? 43 : 36));
+    G.events = ev.sort((a, b) => a[0] - b[0]);
+  },
+  key(e) {
+    const k = e.key;
+    if (k !== 'ArrowUp' && k !== 'ArrowDown') return false;
+    e.preventDefault();
+    G.pt.keys = true; G.pt.kr = clamp(G.pt.kr + (k === 'ArrowUp' ? 1 : -1), 0, 7);
+    return true;
+  },
+  brushRow() {
+    const S = G.pt, p = G.tips[0], b = paintBox();
+    if (p) return clamp(Math.floor((b.y1 - p.y) / ((b.y1 - b.y0) / 8)), 0, 7);
+    return S.keys ? S.kr : null;
+  },
+  draw(now) {
+    const S = G.pt, L = G.L, b = paintBox(), row = this.brushRow(), step = S.step;
+    darkStage();
+    // record the painting as the playhead passes each step
+    while (S.k < 16 && now >= S.p0 + S.k * step) {
+      S.paint[S.k] = row;
+      if (row != null) { voice('harp', PAINT_ROWS[row], A.ctx.currentTime, 0.75); burst(paintStepX(S.k), paintRowY(row), COLS[row % 4], 8); G.score += 10; }
+      S.k++;
+    }
+    if (S.k >= 16 && !S.queued) {   // queue two playbacks of the painting
+      S.queued = true;
+      for (let r = 0; r < 2; r++) S.paint.forEach((v, k) => { if (v != null) G.events.push([S.b0 + r * S.pass + k * step, 'tone', 'harp', PAINT_ROWS[v], 0.8]); });
+      G.events.sort((a, b) => a[0] - b[0]);
+    }
+    // canvas and rows
+    cx.fillStyle = 'rgba(0,0,0,.3)'; cx.beginPath(); cx.roundRect(b.x0 - 10, b.y0 - 10, b.x1 - b.x0 + 20, b.y1 - b.y0 + 20, 16); cx.fill();
+    for (let r = 0; r < 8; r++) {
+      const y = paintRowY(r);
+      cx.fillStyle = r === row ? 'rgba(255,209,102,.22)' : 'rgba(255,255,255,.06)';
+      cx.fillRect(b.x0, y - (b.y1 - b.y0) / 16 + 1, b.x1 - b.x0, (b.y1 - b.y0) / 8 - 2);
+      cx.fillStyle = '#c9bde6'; cx.font = '600 15px Fredoka, sans-serif'; cx.textAlign = 'right'; cx.textBaseline = 'middle';
+      cx.fillText(noteName(PAINT_ROWS[r]), b.x0 - 16, y);
+    }
+    const phase = now < S.demo ? 'demo' : now < S.p0 ? 'ready' : S.k < 16 ? 'paint' : 'listen';
+    const showTarget = S.target && (L.guide || phase === 'listen');
+    if (showTarget) {   // the shape to follow
+      cx.strokeStyle = 'rgba(255,209,102,.55)'; cx.lineWidth = 6; cx.lineCap = 'round'; cx.beginPath();
+      S.target.forEach((r, k) => { const x = paintStepX(k), y = paintRowY(r); k ? cx.lineTo(x, y) : cx.moveTo(x, y); });
+      cx.stroke();
+    }
+    // the painting
+    cx.lineWidth = 5; cx.lineCap = 'round';
+    let prev = null;
+    S.paint.forEach((r, k) => {
+      if (r == null || k >= S.k) { prev = null; return; }
+      const x = paintStepX(k), y = paintRowY(r);
+      if (prev) { cx.strokeStyle = '#fff7ea'; cx.beginPath(); cx.moveTo(prev.x, prev.y); cx.lineTo(x, y); cx.stroke(); }
+      const ok = S.target && Math.abs(S.target[k] - r) <= D().ptol;
+      cx.fillStyle = phase === 'listen' && S.target ? (ok ? '#7be495' : '#ff6b5a') : COLS[r % 4];
+      cx.beginPath(); cx.arc(x, y, 10, 0, 7); cx.fill();
+      prev = { x, y };
+    });
+    // playhead
+    const ph = phase === 'paint' ? (now - S.p0) / S.pass : phase === 'listen' ? ((now - S.b0) % S.pass) / S.pass : phase === 'demo' ? (now % S.pass) / S.pass : 0;
+    if (phase !== 'ready' && now >= 0) { cx.fillStyle = '#fff'; cx.fillRect(b.x0 + (b.x1 - b.x0) * clamp(ph, 0, 1), b.y0 - 14, 3, b.y1 - b.y0 + 28); }
+    if (row != null && phase !== 'listen') {   // the brush
+      const x = phase === 'paint' ? b.x0 + (b.x1 - b.x0) * clamp(ph, 0, 1) : b.x0 - 40;
+      cx.fillStyle = '#fff'; cx.shadowColor = '#fff'; cx.shadowBlur = 20; cx.beginPath(); cx.arc(x, paintRowY(row), 13, 0, 7); cx.fill(); cx.shadowBlur = 0;
+    }
+    const msg = phase === 'demo' ? 'Listen to the tune…' : phase === 'ready' ? 'Get ready to paint…' : phase === 'paint' ? 'Paint!' : 'Listen to your painting!';
+    bigText(msg, H * 0.1, 40, phase === 'paint' ? '#ffd166' : '#fff7ea');
+    if (phase === 'ready') { const beat = Math.floor((now - S.demo) / G.spb); bigText(String(Math.max(1, 4 - beat)), H * 0.5, 80, '#ffd166'); }
+    if (row == null && phase !== 'listen') bigText(G.mode === 'camera' ? 'Show your hand to paint' : 'Move the mouse over the canvas, or use ↑ ↓', H * 0.95, 20, '#c9bde6');
+    $('#combo').textContent = S.target ? `Match: ${Math.round(this.match() * 100)}%` : `${S.paint.filter(v => v != null).length} notes`;
+    $('#prog').style.width = clamp(now / G.end * 100, 0, 100) + '%';
+    if (now > G.end) finish();
+  },
+  match() {
+    const S = G.pt, n = S.target.length;
+    return S.target.filter((r, k) => S.paint[k] != null && Math.abs(S.paint[k] - r) <= D().ptol).length / n;
+  },
+  result() {
+    const S = G.pt, notes = S.paint.filter(v => v != null), rows = new Set(notes).size;
+    if (!S.target) return { stars: notes.length >= 12 && rows >= 4 ? 3 : notes.length >= 8 ? 2 : notes.length >= 4 ? 1 : 0,
+      line: `Your painting has ${notes.length} notes on ${rows} different rows.`, tip: 'Keep your hand in view while the playhead moves, and move it up and down.',
+      stats: [['Notes', notes.length], ['Rests', 16 - notes.length], ['Rows used', `${rows}/8`], ['Score', G.score]] };
+    const m = this.match();
+    G.score = Math.round(m * 1000);
+    return { stars: m >= 0.85 ? 3 : m >= 0.7 ? 2 : m >= 0.5 ? 1 : 0, line: `Your painting matches the shape ${Math.round(m * 100)}%.`,
+      tip: 'Move your hand slowly and follow the playhead: each step only needs the right height.',
+      stats: [['Match', Math.round(m * 100) + '%'], ['Notes', notes.length], ['Rows off allowed', D().ptol], ['Score', G.score]] };
+  },
+  done() {
+    const S = G.pt, L = G.L;
+    if (!L.track || !S.paint.some(v => v != null)) return;
+    const step = S.step, ev = [];
+    for (let r = 0; r < 4; r++) {
+      for (let b = 0; b < 2; b++) ev.push(...barEvents(L, PAINT_BEAT, b, r * S.pass + b * G.bar, b ? 43 : 36));
+      S.paint.forEach((v, k) => { if (v != null) ev.push([r * S.pass + k * step, 'tone', 'harp', PAINT_ROWS[v], 0.8]); });
+    }
+    saveAudio(() => renderEvents(ev, 4 * S.pass + 2.5), G.run, L.track);
+  },
+};
+
+// ───── World 7: Concert Hall (conductor) ─────
+// The orchestra plays one beat of this tune for each beat you conduct. 8 bars: C Am F G C Am Dm G.
+const TUNE = [64, 67, 72, 67, 69, 72, 76, 72, 65, 69, 72, 69, 67, 71, 74, 71, 72, 71, 69, 67, 69, 67, 64, 60, 62, 65, 69, 65, 67, 65, 64, 62];
+const CHORDS = [[48, [60, 64, 67]], [45, [57, 60, 64]], [41, [53, 57, 60]], [43, [55, 59, 62]], [48, [60, 64, 67]], [45, [57, 60, 64]], [50, [53, 57, 62]], [43, [55, 59, 62]]];
+const SECTIONS = [{ name: 'Strings', voice: 'strings', col: '#ff6b5a' }, { name: 'Woodwinds', voice: 'flute', col: '#2ec4b6' }, { name: 'Brass', voice: 'brass', col: '#ffc93c' }];
+TYPES.conduct = {
+  lanes: false,
+  start(L) {
+    const total = L.parts.reduce((s, p) => s + p.beats, 0);
+    G.cd = { k: 0, total, good: 0, py: null, down: 0, last: -9, bpm: null, amp: 0, sec: 1, ksec: 1, bpms: [], endAt: null, trail: [] };
+    G.end = Infinity;
+  },
+  partAt(k) { let s = 0; for (const p of G.L.parts) { s += p.beats; if (k < s) return p; } return G.L.parts[G.L.parts.length - 1]; },
+  beat(amp, x) {
+    const S = G.cd, now = songT();
+    if (S.endAt != null || now - S.last < 0.2) return;
+    const sec = x == null ? S.ksec : x < W / 3 ? 0 : x < 2 * W / 3 ? 1 : 2;
+    const bpm = now - S.last < 2 ? 60 / (now - S.last) : null;
+    S.last = now; S.amp = amp; S.sec = sec;
+    if (bpm) { S.bpm = bpm; S.bpms.push(bpm); }
+    const p = this.partAt(S.k), sl = D().slack, r = sl / 60;
+    const tempoOk = !p.tempo || bpm == null || (bpm >= p.tempo[0] - sl && bpm <= p.tempo[1] + sl);
+    const volOk = !p.vol || (p.vol === 'soft' ? amp < 0.45 + r : p.vol === 'loud' ? amp > 0.55 - r : amp >= 0.25 - r && amp <= 0.8 + r);
+    const secOk = p.sec == null || p.sec === sec;
+    // play this beat: melody in the chosen section (or all of them), the chord on beat 1, bass on 1 and 3
+    const t = A.ctx.currentTime + 0.01, m = TUNE[S.k % TUNE.length], [root, triad] = CHORDS[Math.floor(S.k / 4) % CHORDS.length], v = 0.3 + amp * 0.8;
+    for (const s of p.all ? SECTIONS : [SECTIONS[sec]]) voice(s.voice, m, t, v);
+    if (S.k % 4 === 0) triad.forEach(n => voice('strings', n, t, 0.25 + amp * 0.3));
+    if (S.k % 2 === 0) bassNote(t, root - 12, 0.9);
+    if (tempoOk && volOk && secOk) { S.good++; G.score += 100; popText(W / 2, H * 0.42, pick(['Bravo!', 'Lovely!', 'Yes!']), '#7be495'); }
+    else popText(W / 2, H * 0.42, !tempoOk ? (bpm < p.tempo[0] ? 'Faster!' : 'Slower!') : !volOk ? (p.vol === 'soft' ? 'Smaller beats!' : 'Bigger beats!') : `Over to the ${SECTIONS[p.sec].name}!`, '#ffd166');
+    S.k++;
+    if (S.k >= S.total) { S.endAt = now + 1.6; const [r0, tr] = CHORDS[0]; tr.forEach(n => voice('strings', n, t + 60 / (S.bpm || 90), 0.6)); bassNote(t + 60 / (S.bpm || 90), r0 - 12, 1.6); }
+  },
+  key(e) {
+    const k = e.key.toLowerCase(), S = G.cd;
+    const secs = { arrowleft: 0, arrowdown: 1, arrowup: 1, arrowright: 2 };
+    if (k in secs) { e.preventDefault(); S.ksec = secs[k]; return true; }
+    const amps = { f: 0.25, ' ': 0.55, j: 0.85 };
+    if (k in amps) { e.preventDefault(); if (!e.repeat) this.beat(amps[k], null); return true; }
+    return false;
+  },
+  down(p) { this.beat(0.55, p.x); },
+  draw(now) {
+    const S = G.cd, L = G.L, p = G.tips[0];
+    darkStage();
+    // a beat is a down-stroke followed by the hand turning back up; its size sets the volume
+    if (p) {
+      if (S.py != null) {
+        const dy = p.y - S.py;
+        if (dy > 1) S.down += dy;
+        else if (dy < -2) { if (S.down > H * 0.045) this.beat(clamp(S.down / (H * 0.35), 0.1, 1), p.x); S.down = 0; }
+      }
+      S.py = p.y; S.trail.push({ x: p.x, y: p.y, life: 1 });
+    } else S.py = null;
+    const part = this.partAt(Math.min(S.k, S.total - 1));
+    // the three sections of the orchestra
+    SECTIONS.forEach((s, i) => {
+      const x0 = W * i / 3, want = part.all || part.sec === i, on = S.sec === i && now - S.last < 0.4;
+      cx.fillStyle = on ? s.col + '44' : want && part.sec != null ? s.col + '22' : 'rgba(255,255,255,.04)';
+      cx.fillRect(x0 + 6, H * 0.3, W / 3 - 12, H * 0.62);
+      if (want && (part.sec != null || part.all)) { cx.strokeStyle = s.col; cx.lineWidth = 3; cx.strokeRect(x0 + 6, H * 0.3, W / 3 - 12, H * 0.62); }
+      bigText(s.name, H * 0.88, 26, s.col, x0 + W / 6);
+    });
+    for (const t of S.trail) { t.life -= 0.04; cx.globalAlpha = Math.max(0, t.life); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(t.x, t.y, 6, 0, 7); cx.fill(); }
+    cx.globalAlpha = 1; S.trail = S.trail.filter(t => t.life > 0);
+    bigText(S.k === 0 ? 'Move your hand down and up to start!' : part.text, H * 0.1, Math.min(40, W / 22), '#ffd166');
+    const tempo = part.tempo ? `Target ${part.tempo[0]}–${part.tempo[1]} BPM` : 'Any tempo';
+    const size = { soft: 'small beats', mid: 'medium beats', loud: 'big beats' }[part.vol];
+    bigText(`${S.bpm ? Math.round(S.bpm) + ' BPM' : '– BPM'}   ·   ${tempo}${size ? '   ·   ' + size : ''}`, H * 0.18, 22, '#fff7ea');
+    cx.fillStyle = 'rgba(255,255,255,.15)'; cx.fillRect(W * 0.3, H * 0.235, W * 0.4, 10);   // how big the last beat was
+    cx.fillStyle = '#2ec4b6'; cx.fillRect(W * 0.3, H * 0.235, W * 0.4 * S.amp, 10);
+    $('#combo').textContent = `Beat ${Math.min(S.k + 1, S.total)} of ${S.total}`;
+    $('#prog').style.width = (S.k / S.total * 100) + '%';
+    if (S.endAt != null && now >= S.endAt) finish();
+  },
+  result() {
+    const S = G.cd, pct = S.good / S.total, avg = S.bpms.length ? Math.round(S.bpms.reduce((a, b) => a + b, 0) / S.bpms.length) : 0;
+    return { stars: pct >= 0.85 ? 3 : pct >= 0.7 ? 2 : pct >= 0.5 ? 1 : 0, line: `${S.good} of ${S.total} beats were just right.`, title: pct >= 0.5 ? 'Bravo, maestro!' : null,
+      tip: 'Read the instruction at the top: it tells you how fast, how big and where to conduct.',
+      stats: [['Just right', `${S.good}/${S.total}`], ['Average tempo', avg ? avg + ' BPM' : '–'], ['Fastest', S.bpms.length ? Math.round(Math.max(...S.bpms)) + ' BPM' : '–'], ['Parts', G.L.parts.length]] };
+  },
+};
+
+// ───── World 8: Ear Academy ─────
+// The strings are answer buttons: a question puts an answer under some strings and leaves the others empty.
+TYPES.quiz = {
+  silent: true,
+  start(L) {
+    G.qz = { i: 0, n: 10, right: 0, q: null, phase: 'wait', until: 0.2, then: () => this.ask() };
+    if (L.quiz === 'which') { LANES.forEach((l, k) => voice('harp', l.midi, A.ctx.currentTime + 0.5 + k * 0.5)); G.qz.until = 2.8; }
+    G.end = Infinity;
+    $('#ctlBar').classList.add('on');
+  },
+  make() {
+    const L = G.L, lv = D().name, ln = LANES.map(l => l.midi);
+    const opts = (o) => { const a = [null, null, null, null]; for (const [i, s] of o) a[i] = s; return a; };
+    if (L.quiz === 'which') { const ans = Math.floor(Math.random() * 4); return { ans, opts: LANES.map(l => l.name), notes: [[0, ln[ans]]], ask: 'Which string was that?' }; }
+    if (L.quiz === 'updown') {
+      const d = lv === 'Easy' ? 4 + Math.floor(Math.random() * 4) : lv === 'Hard' ? 1 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 4);
+      const a = 57 + Math.floor(Math.random() * 14), up = Math.random() < 0.5;
+      return { ans: up ? 3 : 0, opts: opts([[0, 'Lower'], [3, 'Higher']]), notes: [[0, a], [0.8, a + (up ? d : -d)]], ask: 'Was the second note higher or lower?' };
+    }
+    if (L.quiz === 'mood') {
+      const r = 55 + Math.floor(Math.random() * 10), happy = Math.random() < 0.5, ch = [0, happy ? 4 : 3, 7].map(x => r + x);
+      return { ans: happy ? 0 : 3, opts: opts([[0, 'Happy'], [3, 'Sad']]), notes: [...ch.map((m, k) => [k * 0.35, m]), ...ch.map(m => [1.25, m])], ask: 'Happy chord (major) or sad chord (minor)?' };
+    }
+    if (L.quiz === 'count') {
+      const lo = lv === 'Hard' ? 3 : 2, n = lo + Math.floor(Math.random() * 4), gap = lv === 'Easy' ? 0.32 : lv === 'Hard' ? 0.17 : 0.24;
+      return { ans: n - lo, opts: [0, 1, 2, 3].map(k => String(lo + k)), notes: Array.from({ length: n }, (_, k) => [k * gap, pick(ln)]), ask: 'How many notes did you hear?' };
+    }
+    const len = lv === 'Easy' ? 3 : lv === 'Hard' ? 5 : 4, a = randomTune(len).map(c => ln[c]), b = a.slice(), same = Math.random() < 0.5;
+    if (!same) { const k = Math.floor(Math.random() * len); b[k] = pick(ln.filter(m => m !== a[k])); }
+    return { ans: same ? 0 : 3, opts: opts([[0, 'Same'], [3, 'Different']]), notes: [...a.map((m, k) => [k * 0.45, m]), ...b.map((m, k) => [len * 0.45 + 0.7 + k * 0.45, m])], ask: 'Was the second tune the same, or different?' };
+  },
+  ask() {
+    const Q = G.qz;
+    Q.q = this.make(); Q.used = 0;
+    Q.q.opts.forEach((o, i) => { LANES[i].name = o == null ? '–' : o; LANES[i].dim = o == null; });
+    this.play();
+  },
+  play() {
+    const Q = G.qz, t = A.ctx.currentTime + 0.25;
+    Q.q.notes.forEach(([d, m]) => voice('harp', m, t + d, 0.8));
+    Q.phase = 'listen'; Q.until = songT() + 0.25 + Math.max(...Q.q.notes.map(n => n[0])) + 0.5;
+  },
+  replay() {
+    const Q = G.qz;
+    if (!G.on || !Q.q || Q.phase !== 'ask') return;
+    if (Q.used >= D().replays) { popText(W / 2, H * 0.5, 'No replays left', '#c9bde6'); return; }
+    Q.used++; this.play();
+  },
+  key(e) { if (e.key.toLowerCase() !== 'h') return false; this.replay(); return true; },
+  input(i) {
+    const Q = G.qz;
+    if (Q.phase !== 'ask' || Q.q.opts[i] == null) return;
+    if (G.L.quiz === 'which') voice('harp', LANES[i].midi, A.ctx.currentTime, 0.7);
+    const ok = i === Q.q.ans;
+    if (ok) { Q.right++; G.score += 100 + (Q.used ? 0 : 50); popText(laneX(i), hitY() - 60, 'Right!', '#7be495'); burst(laneX(i), hitY(), '#7be495', 24); }
+    else { popText(laneX(i), hitY() - 60, 'Not quite', '#ff6b5a'); popText(laneX(Q.q.ans), hitY() - 100, `It was ${Q.q.opts[Q.q.ans]}`, '#ffd166'); burst(laneX(Q.q.ans), hitY(), '#ffd166', 18); }
+    Q.phase = 'wait'; Q.until = songT() + (ok ? 1 : 1.8);
+    Q.then = () => { Q.i++; if (Q.i >= Q.n) finish(); else this.ask(); };
+  },
+  draw(now) {
+    const Q = G.qz;
+    if ((Q.phase === 'listen' || Q.phase === 'wait') && now >= Q.until) { if (Q.phase === 'listen') Q.phase = 'ask'; else { Q.phase = ''; Q.then(); } }
+    if (!G.on) return;
+    bigText(`Question ${Math.min(Q.i + 1, Q.n)} of ${Q.n}`, H * 0.1, 22, '#c9bde6');
+    if (Q.q) bigText(Q.q.ask, H * 0.2, Math.min(38, W / 24));
+    else bigText('First, the four strings, low to high', H * 0.2, 34);
+    if (Q.phase === 'listen') bigText('Listen…', H * 0.34, 48, '#fff7ea');
+    else if (Q.phase === 'ask') bigText('Pluck your answer', H * 0.34, 44, '#ffd166');
+    const left = D().replays >= 99 ? '' : ` (${Math.max(0, D().replays - (Q.used || 0))} left)`;
+    $('#replay').textContent = 'Hear it again' + (left || ' (H)');
+    $('#replay').disabled = !Q.q || (D().replays < 99 && Q.used >= D().replays);
+    $('#combo').textContent = `${Q.right} right`;
+    $('#prog').style.width = (Q.i / Q.n * 100) + '%';
+  },
+  result() {
+    const Q = G.qz;
+    return { stars: Q.right >= 9 ? 3 : Q.right >= 8 ? 2 : Q.right >= 6 ? 1 : 0, line: `${Q.right} of ${Q.n} right.`,
+      tip: 'Use Hear it again before you answer, and sing the notes quietly to yourself.',
+      stats: [['Right', `${Q.right}/${Q.n}`], ['Wrong', Q.n - Q.right], ['Level', D().name], ['Score', G.score]] };
+  },
+};
+$('#replay').addEventListener('click', () => TYPES.quiz.replay());
+
+// ───── World 9: Story Studio ─────
+function drawScene(sc, now) {
+  const g = cx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, sc.sky[0]); g.addColorStop(1, sc.sky[1]);
+  cx.globalAlpha = G.mode === 'camera' && cam.video.readyState >= 2 ? 0.7 : 1;
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1;
+  if (sc.el === 'moon') {
+    for (let i = 0; i < 40; i++) { cx.fillStyle = `rgba(255,255,255,${0.3 + 0.3 * Math.sin(now * 2 + i)})`; cx.fillRect((i * 137) % W, (i * 71) % (H * 0.5), 2, 2); }
+    cx.fillStyle = '#fff3c4'; cx.shadowColor = '#fff3c4'; cx.shadowBlur = 40; cx.beginPath(); cx.arc(W * 0.82, H * 0.2, 42, 0, 7); cx.fill(); cx.shadowBlur = 0;
+    cx.fillStyle = '#0a1228';   // houses along the river
+    for (let i = 0; i < 9; i++) { const x = i * W / 8 - 30, h = 50 + (i % 3) * 18; cx.fillRect(x, H - h - 40, 80, h + 40); cx.beginPath(); cx.moveTo(x - 10, H - h - 40); cx.lineTo(x + 40, H - h - 80); cx.lineTo(x + 90, H - h - 40); cx.fill(); }
+  } else if (sc.el === 'rain') {
+    if (now % 5 < 0.1) { cx.fillStyle = 'rgba(255,255,255,.35)'; cx.fillRect(0, 0, W, H); }
+    cx.strokeStyle = 'rgba(180,200,255,.45)'; cx.lineWidth = 2;
+    for (let i = 0; i < 90; i++) { const x = (i * 97 + now * 80) % W, y = (i * 53 + now * 700) % H; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x - 6, y + 18); cx.stroke(); }
+  } else if (sc.el === 'dragon') {
+    cx.strokeStyle = '#3fa36b'; cx.lineWidth = 22; cx.lineCap = 'round'; cx.beginPath();
+    for (let x = W * 0.05; x <= W * 0.75; x += 10) { const y = H * 0.55 + Math.sin(x / 70 + now * 1.5) * 34; x === W * 0.05 ? cx.moveTo(x, y) : cx.lineTo(x, y); }
+    cx.stroke();
+    const hy = H * 0.55 + Math.sin(W * 0.75 / 70 + now * 1.5) * 34;
+    cx.fillStyle = '#3fa36b'; cx.beginPath(); cx.arc(W * 0.77, hy, 34, 0, 7); cx.fill();
+    cx.fillStyle = '#ffd166'; cx.shadowColor = '#ffd166'; cx.shadowBlur = 20; cx.beginPath(); cx.arc(W * 0.785, hy - 8, 8 + 2 * Math.sin(now * 3), 0, 7); cx.fill(); cx.shadowBlur = 0;
+  } else if (sc.el === 'lanterns') {
+    for (let i = 0; i < 14; i++) {
+      const x = (i + 0.5) / 14 * W, y = H * 0.12 + 26 * Math.sin(now * 1.4 + i) + (i % 3) * 46;
+      cx.fillStyle = i % 2 ? '#ff6b5a' : '#ffb347'; cx.shadowColor = cx.fillStyle; cx.shadowBlur = 30;
+      cx.beginPath(); cx.ellipse(x, y, 16, 22, 0, 0, 7); cx.fill(); cx.shadowBlur = 0;
+    }
+  }
+  if (G.L.type !== 'premiere') {   // the scene's sentence on a dark band, so it reads over the picture
+    cx.fillStyle = 'rgba(10,6,30,.6)'; cx.fillRect(W / 2 - Math.min(W * 0.38, 390), H * 0.36 - 24, Math.min(W * 0.76, 780), 74);
+    wrapText(sc.text, W / 2, H * 0.36, Math.min(W * 0.7, 720), 26, 20, '#fff7ea');
+  }
+}
+const storyScenes = L => WORLDS[L.world].levels.filter(l => l.scene);
+TYPES.premiere = {
+  lanes: false,
+  start(L) {
+    const ev = [], parts = [], keep = { spb: G.spb, bar: G.bar, L: G.L };
+    let t = 0.5;
+    try {
+      for (const sc of storyScenes(L)) {
+        const notes = (prog[sc.id] && prog[sc.id].notes) || [], spb = 60 / sc.bpm, bar = 4 * spb, m0 = t + 3;
+        G.spb = spb; G.bar = bar; G.L = sc;   // barEvents reads the tempo from G
+        if (KS[sc.layers[0].voice]) sc.lanes.forEach(l => ksBuffer(l.midi, sc.layers[0].voice));
+        for (let b = 0; b < 4; b++) ev.push(...barEvents(sc, sc.beat || BEAT_POP, b, m0 + b * bar, sc.roots[b % sc.roots.length]));
+        for (let r = 0; r < 2; r++) for (const [q, lane] of notes) ev.push([m0 + r * 2 * bar + q * spb / 2, 'tone', sc.layers[0].voice, sc.lanes[lane].midi, 0.85]);
+        parts.push({ sc, t0: t, m0, t1: m0 + 4 * bar, has: notes.length > 0 });
+        t = m0 + 4 * bar + 0.4;
+      }
+    } finally { G.spb = keep.spb; G.bar = keep.bar; G.L = keep.L; }
+    ev.push([t, 'gong', 0.8]);
+    G.pm = { parts, endCard: t };
+    G.events = ev.sort((a, b) => a[0] - b[0]);
+    G.end = t + 4;
+  },
+  draw(now) {
+    const P = G.pm, part = P.parts.find(p => now < p.t1 + 0.4);
+    if (part) {
+      drawScene(part.sc.scene, now);
+      if (now < part.m0) {
+        cx.fillStyle = 'rgba(0,0,0,.45)'; cx.fillRect(0, 0, W, H);
+        bigText(`Scene ${part.sc.n}`, H * 0.36, 26, '#c9bde6');
+        bigText(part.sc.name, H * 0.46, 56, '#ffd166');
+        if (!part.has) bigText('(no music recorded for this scene yet)', H * 0.56, 20, '#c9bde6');
+      } else wrapText(part.sc.scene.text, W / 2, H * 0.7, Math.min(W * 0.75, 820), 34, 28);
+    } else {
+      cx.fillStyle = '#120a2c'; cx.fillRect(0, 0, W, H);
+      bigText('The End', H * 0.42, 72, '#ffd166');
+      bigText(`Music by ${me().name}`, H * 0.54, 30);
+    }
+    if (now < 3) { bigText('The Lantern Dragon', H * 0.2, 48, '#ffd166'); }
+    $('#combo').textContent = '';
+    $('#prog').style.width = clamp(now / G.end * 100, 0, 100) + '%';
+    if (now > G.end) finish();
+  },
+  result() {
+    const n = G.pm.parts.filter(p => p.has).length, all = G.pm.parts.length;
+    return { stars: n >= all ? 3 : n >= all - 1 ? 2 : 1, title: 'Premiere night!', line: `${n} of ${all} scenes have your music. Your film is below.`,
+      tip: '', stats: [['Scenes with music', `${n}/${all}`], ['Composer', me().name], ['Film', 'The Lantern Dragon'], ['Length', Math.round(G.end) + ' s']] };
+  },
+};
+
+// ───── World 10: Dance Floor (body poses) ─────
+const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const POSES = { L: { name: 'Left hand up', icon: '←', col: '#ff6b5a' }, U: { name: 'Hands up', icon: '↑', col: '#ffc93c' }, C: { name: 'Clap', icon: '↓', col: '#2ec4b6' }, R: { name: 'Right hand up', icon: '→', col: '#9b7bff' } };
+const POSE_ORDER = ['L', 'U', 'C', 'R'];
+const POSE_KEYS = { arrowleft: 'L', d: 'L', arrowup: 'U', f: 'U', arrowdown: 'C', j: 'C', arrowright: 'R', k: 'R' };
+const FOUR_FLOOR = [['kick', 'X---X---X---X---'], ['snare', '----X-------X---'], ['hat', '--x---x---x---x-']];
+async function startPose(say) {
+  if (cam.pose) return;
+  say('Loading the body tracker…');
+  const vision = await import(TRACKER.bundle);
+  const files = await vision.FilesetResolver.forVisionTasks(TRACKER.wasm);
+  const make = delegate => vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: POSE_MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 });
+  try { cam.pose = await make('GPU'); } catch (e) { cam.pose = await make('CPU'); }
+}
+// Screen positions are mirrored like the camera picture, so the player's left hand is on the left.
+function readPose() {
+  const v = cam.video;
+  if (!cam.pose || v.readyState < 2 || v.currentTime === cam.lastVT) return;
+  cam.lastVT = v.currentTime;
+  const res = cam.pose.detectForVideo(v, performance.now()), f = fit(), lm = res.landmarks && res.landmarks[0];
+  if (!lm) { G.body = null; G.camPose = ''; G.tips = []; return; }
+  const P = i => ({ x: W - (lm[i].x * f.vw * f.sc + f.ox), y: lm[i].y * f.vh * f.sc + f.oy });
+  const b = { nose: P(0), ls: P(11), rs: P(12), lw: P(15), rw: P(16), lh: P(23), rh: P(24) };
+  G.body = b; G.camPose = classifyPose(b); G.tips = [b.lw, b.rw];
+}
+function classifyPose(b) {
+  const sw = Math.hypot(b.ls.x - b.rs.x, b.ls.y - b.rs.y) || 1, up = w => w.y < b.nose.y;
+  if (up(b.lw) && up(b.rw)) return 'U';
+  if (up(b.lw) && b.rw.y > b.rs.y) return 'L';
+  if (up(b.rw) && b.lw.y > b.ls.y) return 'R';
+  if (Math.hypot(b.lw.x - b.rw.x, b.lw.y - b.rw.y) < sw * 0.7 && b.lw.y > b.nose.y && b.rw.y > b.nose.y) return 'C';
+  return '';
+}
+TYPES.dance = {
+  lanes: false, pose: true,
+  start(L) {
+    L.chart.forEach((bar, b) => bar.split(' ').forEach((tok, s) => { if (POSES[tok]) G.notes.push({ t: (INTRO + b) * G.bar + s * G.spb, pose: tok, done: false }); }));
+    G.events = rhythmEvents({ ...L, beat: L.beat || FOUR_FLOOR });
+    G.end = (INTRO + L.chart.length + 1) * G.bar + 0.5;
+    G.kpose = null; G.body = null; G.camPose = '';
+  },
+  judge(pose, now) {
+    const t = now - lag(), win = D().good * 1.3;
+    let best = null;
+    for (const n of G.notes) if (!n.done && n.pose === pose && Math.abs(n.t - t) < win && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n;
+    if (!best) return;
+    best.done = true;
+    const perfect = Math.abs(best.t - t) < D().perfect * 1.5 + 0.05;
+    G.pts += perfect ? 100 : 50; G.cnt[perfect ? 'p' : 'g']++;
+    G.combo++; G.best = Math.max(G.best, G.combo);
+    G.score += (perfect ? 100 : 50) + Math.min(G.combo, 10) * 5;
+    popText(W / 2, hitY() - 70, perfect ? 'Perfect!' : 'Good', POSES[pose].col);
+    burst(W / 2, hitY(), POSES[pose].col, perfect ? 30 : 16);
+  },
+  press(pose) { G.kpose = { pose, t: songT() }; this.judge(pose, songT()); },
+  key(e) { const p = POSE_KEYS[e.key.toLowerCase()]; if (!p) return false; e.preventDefault(); if (!e.repeat) this.press(p); return true; },
+  down(pt) {
+    const i = POSE_ORDER.findIndex((p, k) => Math.abs(pt.x - laneX(k)) < 60 && Math.abs(pt.y - H * 0.93) < 40);
+    if (i >= 0) this.press(POSE_ORDER[i]);
+  },
+  draw(now) {
+    const y0 = hitY(), win = D().good * 1.3;
+    if (G.mode === 'camera' && G.camPose) this.judge(G.camPose, now);
+    for (const n of G.notes) if (!n.done && now - lag() - n.t > win) { n.done = true; G.cnt.m++; G.combo = 0; popText(W / 2, y0 + 50, 'Miss', '#c9bde6'); }
+    if (G.body) {   // the tracked body
+      const b = G.body;
+      cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 6; cx.lineCap = 'round';
+      for (const [a, c] of [['ls', 'rs'], ['ls', 'lw'], ['rs', 'rw'], ['ls', 'lh'], ['rs', 'rh'], ['lh', 'rh']]) { cx.beginPath(); cx.moveTo(b[a].x, b[a].y); cx.lineTo(b[c].x, b[c].y); cx.stroke(); }
+      cx.fillStyle = '#ffd166'; for (const k of ['lw', 'rw']) { cx.beginPath(); cx.arc(b[k].x, b[k].y, 14, 0, 7); cx.fill(); }
+      cx.fillStyle = '#fff7ea'; cx.beginPath(); cx.arc(b.nose.x, b.nose.y, 20, 0, 7); cx.fill();
+    }
+    cx.strokeStyle = '#ffd166'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(W * 0.35, y0); cx.lineTo(W * 0.65, y0); cx.stroke();
+    for (const n of G.notes) {   // pose cards falling to the gold line
+      if (n.done) continue;
+      const lead = n.t - now;
+      if (lead > FALL) continue;
+      const y = y0 - (lead / FALL) * (y0 + 40), P = POSES[n.pose];
+      cx.fillStyle = P.col; cx.shadowColor = P.col; cx.shadowBlur = 16;
+      cx.beginPath(); cx.roundRect(W / 2 - 70, y - 34, 140, 68, 16); cx.fill(); cx.shadowBlur = 0;
+      cx.fillStyle = '#1b1240'; cx.font = '700 34px Fredoka, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(P.icon, W / 2, y - 8);
+      cx.font = '700 14px Fredoka, sans-serif'; cx.fillText(P.name, W / 2, y + 20);
+    }
+    const cur = G.mode === 'camera' ? G.camPose : G.kpose && now - G.kpose.t < 0.3 ? G.kpose.pose : '';
+    POSE_ORDER.forEach((p, k) => {   // the four poses; the one you are doing now gets a white ring
+      const w = laneTag({ col: POSES[p].col }, laneX(k), H * 0.93, `${POSES[p].icon} ${POSES[p].name}`);
+      if (cur === p) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.roundRect(laneX(k) - w / 2 - 6, H * 0.93 - 24, w + 12, 48, 24); cx.stroke(); }
+    });
+    if (now < INTRO * G.bar) {
+      const beat = Math.floor(now / G.spb);
+      bigText(beat < 4 ? 'Get ready to dance' : ['3', '2', '1', 'Go!'][beat - 4] || '', H * 0.36, beat < 4 ? 44 : 96);
+    }
+    if (G.mode === 'camera' && !G.body) bigText('Step back so the camera can see you', H * 0.2, 30, '#ffd166');
+    $('#combo').textContent = G.combo > 1 ? `Combo ×${G.combo}` : '';
+    $('#prog').style.width = clamp(now / G.end * 100, 0, 100) + '%';
+    if (now > G.end) finish();
+  },
+  result() {
+    const acc = G.pts / (G.notes.length * 100);
+    return { stars: acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : acc >= 0.45 ? 1 : 0, line: `${Math.round(acc * 100)}% of the poses on the beat.`,
+      tip: 'Get ready for the next pose early, then snap into it as the card touches the gold line.',
+      stats: [['Perfect', G.cnt.p], ['Good', G.cnt.g], ['Missed', G.cnt.m], ['Best combo', G.best]] };
+  },
+};
+
+// ───── Party: Band Battle ─────
+// Turns: one player makes up a tune of n notes, it is played back, then the other player copies it.
+TYPES.battle = {
+  open(L) {
+    const others = PL.list.filter(p => p.id !== me().id);
+    $('#vs').innerHTML = others.map(p => `<option>${esc(p.name)}</option>`).join('') + '<option>Guest</option>';
+    $('#vsRow').style.display = '';
+    $('#go').textContent = 'Start the battle';
+  },
+  start(L) {
+    const a = me().name, b0 = $('#vs').value || 'Guest', b = b0 === a ? b0 + ' 2' : b0, turns = [];
+    D().battle.forEach(n => turns.push({ maker: 0, n }, { maker: 1, n }));
+    G.bt = { names: [a, b], pts: [0, 0], turns, k: 0, phase: 'make', seq: [], pos: 0, tries: 0, lit: [], until: 0, then: null };
+    G.end = Infinity;
+  },
+  turn() { return G.bt.turns[G.bt.k]; },
+  show(wait) {
+    const B = G.bt, now = songT(), gap = D().gap;
+    B.phase = 'show'; B.pos = 0; B.lit = [];
+    B.seq.forEach((c, k) => { const t = now + wait + k * gap; B.lit.push({ c, t }); laneSound(G.L.voice || 'harp', LANES[c], G.t0 + t); });
+    B.until = now + wait + B.seq.length * gap; B.then = () => { B.phase = 'copy'; };
+  },
+  next(delay) {
+    const B = G.bt;
+    B.phase = 'pause'; B.until = songT() + delay;
+    B.then = () => { B.k++; B.seq = []; B.pos = 0; B.tries = 0; if (B.k >= B.turns.length) finish(); else B.phase = 'make'; };
+  },
+  input(i) {
+    const B = G.bt, T = this.turn();
+    if (!T) return;
+    const maker = T.maker, copier = 1 - maker;
+    if (B.phase === 'make') {
+      B.seq.push(i); burst(laneX(i), hitY(), LANES[i].col, 12);
+      if (B.seq.length >= T.n) { B.phase = 'pause'; B.until = songT() + 0.9; B.then = () => this.show(0.2); }
+    } else if (B.phase === 'copy') {
+      if (i === B.seq[B.pos]) {
+        burst(laneX(i), hitY(), LANES[i].col, 12);
+        if (++B.pos >= B.seq.length) { B.pts[copier]++; G.score = B.pts[0] * 100; popText(W / 2, H * 0.42, `${B.names[copier]} copied it!`, '#7be495'); this.next(1.4); }
+      } else if (D().name === 'Easy' && B.tries === 0) {
+        B.tries++; popText(W / 2, H * 0.42, 'Oops! Watch again', '#ffd166'); B.phase = 'pause'; B.until = songT() + 0.9; B.then = () => this.show(0.2);
+      } else {
+        B.pts[maker]++; G.score = B.pts[0] * 100; popText(W / 2, H * 0.42, `Wrong note! Point to ${B.names[maker]}`, '#ff6b5a');
+        burst(laneX(B.seq[B.pos]), hitY(), '#ffd166', 20); this.next(1.8);
+      }
+    }
+  },
+  draw(now) {
+    const B = G.bt, T = this.turn();
+    for (const l of B.lit) if (!l.shown && now >= l.t) { l.shown = true; G.vib[l.c] = 1; burst(laneX(l.c), hitY(), LANES[l.c].col, 10); }
+    if ((B.phase === 'show' || B.phase === 'pause') && now >= B.until && B.then) { const f = B.then; B.then = null; f(); }
+    if (!G.on || !T) return;
+    // scoreboard
+    B.names.forEach((n, k) => pill(W * (k ? 0.75 : 0.25), H * 0.1, `${n}: ${B.pts[k]}`, k === T.maker ? '#ffd166' : '#2ec4b6', '#1b1240', 24));
+    const maker = B.names[T.maker], copier = B.names[1 - T.maker];
+    const msg = B.phase === 'make' ? `${maker}: make up a tune of ${T.n} notes` : B.phase === 'show' ? `${copier}, watch and listen…` : B.phase === 'copy' ? `${copier}: copy it!` : '';
+    bigText(`Round ${Math.floor(B.k / 2) + 1} of ${B.turns.length / 2}`, H * 0.19, 20, '#c9bde6');
+    if (msg) bigText(msg, H * 0.28, Math.min(40, W / 24), B.phase === 'copy' ? '#ffd166' : '#fff7ea');
+    const n = T.n, gap = 30, done = B.phase === 'make' ? B.seq.length : B.phase === 'copy' ? B.pos : 0;
+    for (let k = 0; k < n; k++) {
+      const c = B.phase === 'make' ? B.seq[k] : B.seq[k];
+      cx.fillStyle = k < done && c != null ? LANES[c].col : 'rgba(255,255,255,.25)';
+      cx.beginPath(); cx.arc(W / 2 + (k - (n - 1) / 2) * gap, H * 0.37, 9, 0, 7); cx.fill();
+    }
+    $('#combo').textContent = '';
+    $('#prog').style.width = (B.k / B.turns.length * 100) + '%';
+  },
+  result() {
+    const B = G.bt, [a, b] = B.pts, old = (prog[G.L.id] && prog[G.L.id].wins) || 0;
+    const title = a === b ? 'It\'s a draw!' : `${B.names[a > b ? 0 : 1]} wins!`;
+    return { stars: 0, title, line: `${B.names[0]} ${a} – ${b} ${B.names[1]}.`, tip: '', keep: { wins: old + (a > b ? 1 : 0) },
+      stats: [[B.names[0], a], [B.names[1], b], ['Rounds', B.turns.length / 2], ['Longest tune', Math.max(...B.turns.map(t => t.n)) + ' notes']] };
+  },
+};
+
 // ───── game flow ─────
-const labelOf = L => L.type === 'code' ? 'Vault' : L.stamp ? 'Stop' : 'Mission';
+// The timing check: 12 gems on the beat. How late the player plucks them, on average, is saved
+// for this player and play mode, and rhythm missions and Lo-fi Layers allow for it.
+const CAL = { id: 'calib', type: 'calib', name: 'Check my timing', bpm: 90, beats: 12,
+  steps: ['Gems slide down the strings, one on each beat.', 'Pluck the string each gem is on, right as it reaches the <b style="color:var(--gold)">gold line</b>.', 'Play the way you normally do. The game measures how long your pluck takes to arrive and allows for it.'] };
+const modeName = m => m === 'camera' ? 'camera' : 'mouse, touch and keys';
+function lagLine(L) {
+  if (L.type !== 'rhythm' && L.type !== 'layers' && L.type !== 'dance') return '';
+  const v = me().lag && me().lag[G.mode];
+  const txt = v == null
+    ? (G.mode === 'camera' ? 'Tip: check your timing once, so the game knows how fast the camera sees you.' : 'Timing not checked yet.')
+    : `Timing for ${modeName(G.mode)}: ${Math.round(v * 1000)} ms allowed for.`;
+  return `${txt} <button class="ghost small" id="calBtn">Check my timing</button>`;
+}
 function openGame(L) {
   G.L = L;
   LANES = (L.lanes || CEGA).map((l, i) => ({ ...l, col: COLS[i] }));
-  G.mode = document.querySelector('input[name=mode]:checked').value;
+  G.mode = me().mode = document.querySelector('input[name=mode]:checked').value;
+  savePlayers();
   $('#map').classList.remove('on'); $('#game').classList.add('on');
   $('#done').classList.remove('on'); $('#intro').classList.add('on');
-  $('#codeBar').classList.remove('on');
-  $('#iTitle').textContent = `${labelOf(L)} ${L.n}: ${L.name}`;
-  $('#iFact').innerHTML = L.fact || (L.type === 'code' ? `${L.kind}. ${L.listens < 99 ? `You can replay it ${L.listens} time${L.listens > 1 ? 's' : ''}.` : 'Replay it as often as you like.'} You have ${L.max} guesses.` : '');
+  $('#codeBar').classList.remove('on'); $('#ctlBar').classList.remove('on');
+  $('#vsRow').style.display = 'none';
+  $('#iTitle').textContent = L.type === 'calib' ? L.name : `${labelOf(L)} ${L.n}: ${L.name}`;
+  const ls = listensOf(L), gs = guessesOf(L);
+  $('#iFact').innerHTML = L.fact || (L.type === 'code' ? `${L.kind}. ${ls < 99 ? (ls ? `You can replay it ${ls} time${ls > 1 ? 's' : ''}.` : 'You hear it once only.') : 'Replay it as often as you like.'} You have ${gs} guesses.` : '');
   $('#iFact').style.display = $('#iFact').innerHTML ? '' : 'none';
   $('#iSteps').innerHTML = L.steps.map(s => `<li>${s}</li>`).join('');
-  $('#status').textContent = '';
+  $('#iLag').innerHTML = lagLine(L);
+  $('#iLag').style.display = $('#iLag').innerHTML ? '' : 'none';
+  $('#go').textContent = L.type === 'calib' ? 'Start the check' : 'Start the mission';
+  $('#status').textContent = L.type === 'calib' ? '' : `${me().name} · ${D().name}`;
+  $('#who').textContent = `${me().name} · ${L.type === 'calib' ? 'timing check' : D().name}`;
+  $('#vid').innerHTML = '';
   resize(); G.on = false; G.notes = []; G.tips = [];
+  if (TYPES[L.type] && TYPES[L.type].open) TYPES[L.type].open(L);
   $('#go').focus();
+}
+$('#iLag').addEventListener('click', e => {
+  if (e.target.id !== 'calBtn') return;
+  G.after = G.L; openGame(CAL);
+});
+function calibResult() {
+  const offs = [];
+  for (const n of G.notes) {   // the first pluck on the gem's string near each gem
+    const p = G.cal.find(p => p.lane === n.lane && Math.abs(p.t - n.t) < 0.45);
+    if (p) offs.push(p.t - n.t);
+  }
+  offs.sort((a, b) => a - b);
+  if (offs.length < 5) return { ok: false, n: offs.length };
+  const mid = offs[offs.length >> 1], lagS = Math.round(Math.max(-0.08, Math.min(0.4, mid)) * 100) / 100;
+  const spread = offs[Math.floor(offs.length * 0.8)] - offs[Math.floor(offs.length * 0.2)];
+  return { ok: true, n: offs.length, lag: lagS, spread };
 }
 async function start() {
   const say = s => { $('#status').textContent = s; };
@@ -683,7 +1752,8 @@ async function start() {
     await audioInit();
     LANES.forEach(l => ksBuffer(l.midi, KS[G.L.voice] ? G.L.voice : 'harp'));
     if (G.mode === 'camera') {
-      try { await startCamera(say); }
+      const pose = TYPES[G.L.type] && TYPES[G.L.type].pose;
+      try { await startCamera(say, !pose); if (pose) await startPose(say); }
       catch (e) {
         G.mode = 'mouse';
         say('The camera could not open here, so this round uses the mouse, touch or D F J K. Open the game in Chrome to play with your hands.');
@@ -693,22 +1763,31 @@ async function start() {
   } finally { $('#go').disabled = false; }
   $('#intro').classList.remove('on'); $('#done').classList.remove('on');
   const L = G.L;
-  G.spb = 60 / (L.bpm || 90); G.bar = 4 * G.spb;
-  Object.assign(G, { score: 0, pts: 0, combo: 0, best: 0, solo: 0, cnt: { p: 0, g: 0, m: 0 }, parts: [], pops: [], notes: [], events: [], ei: 0 });
+  G.spb = 60 / ((L.bpm || 90) * (L.type === 'calib' ? 1 : D().speed)); G.bar = 4 * G.spb;
+  Object.assign(G, { score: 0, pts: 0, combo: 0, best: 0, cnt: { p: 0, g: 0, m: 0 }, parts: [], pops: [], notes: [], events: [], ei: 0,
+    sol: { n: 0, on: 0, used: new Set(), last: -1, run: 0 }, cal: [], run: (G.run || 0) + 1 });
+  $('#vid').innerHTML = '';
+  if (L.type === 'calib') {
+    for (let k = 0; k < L.beats; k++) G.notes.push({ t: INTRO * G.bar + k * G.spb, lane: k % 4, done: false });
+    for (let k = 4; k < 4 * INTRO + L.beats; k++) G.events.push([k * G.spb, k < 4 * INTRO ? 'tak' : 'kick', 0.8]);
+    G.end = INTRO * G.bar + L.beats * G.spb + 0.6;
+  }
   if (L.type === 'rhythm') { G.notes = parseChart(L); G.events = rhythmEvents(L); G.end = (INTRO + L.chart.length + (L.solo || 0) + 1) * G.bar + 0.5; }
   if (L.type === 'echo') { G.echo = { round: 0, phase: '', lit: [], seq: [], pos: 0 }; G.end = 0; }
-  if (L.type === 'layers') { G.lay = { next: 0, notes: [[], [], []] }; G.end = LOOPS * 2 * G.bar; }
+  if (L.type === 'layers') { G.lay = { next: 0, notes: L.layers.map(() => []) }; G.end = loopsOf(L) * 2 * G.bar; }
   G.t0 = A.ctx.currentTime + 0.3; G.on = true;
   if (L.type === 'echo') echoRound();
   if (L.type === 'code') { codeStart(); $('#codeBar').classList.add('on'); }
-  if (L.film) startFilm();
+  if (TYPES[L.type]) TYPES[L.type].start(L);
+  if (L.film) startFilm(L.film === true ? 'my-' + L.name.toLowerCase().replace(/[^a-z]+/g, '-') : L.film);
   clearInterval(G.timer); G.timer = setInterval(schedule, 25);
 }
 function result() {
   const L = G.L;
+  if (TYPES[L.type]) return TYPES[L.type].result();
   if (L.type === 'rhythm') {
     const acc = G.pts / (G.notes.length * 100), st = [['Perfect', G.cnt.p], ['Good', G.cnt.g], ['Missed', G.cnt.m], ['Best combo', G.best]];
-    if (L.solo) st[3] = ['Solo notes', G.solo];
+    if (L.solo) st[3] = ['Solo on beat', `${G.sol.on}/${G.sol.n}`];
     return { stars: acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : acc >= 0.45 ? 1 : 0, line: `${Math.round(acc * 100)}% on the beat.`,
       tip: 'Get 45% of the gems on the beat to earn a star. Sweep right as the gem touches the gold line.', stats: st };
   }
@@ -725,38 +1804,81 @@ function result() {
       tip: L.hint === 'pegs' ? 'Change one note at a time and watch how the gold and silver dots change.' : 'Follow the arrows: ↑ means try a higher string (further right), ↓ a lower one.',
       stats: [['Guesses', n], ['Target', `${L.par} or fewer`], ['Listens used', C.used], ['Code length', L.len]] };
   }
-  const full = G.lay.notes.map(ns => ns.length >= 3);
-  return { stars: full.filter(Boolean).length, line: `Your track has ${G.lay.notes.reduce((s, n) => s + n.length, 0)} notes.`,
-    tip: 'Play at least 3 notes while it says Recording, in each of the three layers.',
+  const full = G.lay.notes.map(ns => ns.length >= 3), total = G.lay.notes.reduce((s, n) => s + n.length, 0);
+  if (L.layers.length === 1) {   // one layer (a story scene): more notes and more strings earn more stars
+    const ns = G.lay.notes[0], strings = new Set(ns.map(n => n.lane)).size;
+    return { stars: ns.length >= 8 && strings >= 3 ? 3 : ns.length >= 5 ? 2 : ns.length >= 3 ? 1 : 0, line: `Your music has ${ns.length} notes on ${strings} string${strings === 1 ? '' : 's'}.`,
+      tip: 'Play at least 3 notes while it says Recording. For 3 stars, play 8 notes on 3 different strings.',
+      stats: [['Notes', ns.length], ['Strings', `${strings}/4`], ['Score', G.score], ['Scene', L.n]],
+      keep: L.scene && ns.length ? { notes: ns.map(n => [n.q, n.lane]) } : null };
+  }
+  return { stars: Math.round(full.filter(Boolean).length * 3 / L.layers.length), line: `Your track has ${total} notes.`,
+    tip: `Play at least 3 notes while it says Recording, in each of the ${L.layers.length} layers.`,
     stats: L.layers.map((l, k) => [l.name, G.lay.notes[k].length]).concat([['Layers done', full.filter(Boolean).length]]) };
 }
 function finish() {
   if (!G.on) return;
   G.on = false; clearInterval(G.timer);
-  $('#codeBar').classList.remove('on');
+  $('#codeBar').classList.remove('on'); $('#ctlBar').classList.remove('on');
+  stopType();
   if (G.film && G.film.state !== 'inactive') G.film.stop();
-  const L = G.L, R = result(), old = prog[L.id] || { stars: 0, best: 0 }, nx = nextOf(L);
-  prog[L.id] = { stars: Math.max(old.stars, R.stars), best: Math.max(old.best, G.score) };
+  if (G.L.type === 'calib') return finishCalib();
+  const L = G.L, R = result(), old = prog[L.id] || { stars: 0, best: 0 }, nx = nextOf(L), party = WORLDS[L.world].party;
+  prog[L.id] = { ...old, stars: Math.max(old.stars, R.stars), best: Math.max(old.best, G.score), ...(R.keep || {}) };
+  if (party) prog[L.id].played = (old.played || 0) + 1;
   save();
-  $('#dTitle').textContent = !R.stars ? 'So close!' : L.film ? 'What a show!' : L.type === 'code' ? 'Vault cracked!' : L.stamp ? `Stamped: ${L.stamp}!` : 'Mission complete!';
-  $('#dStars').textContent = '★'.repeat(R.stars) + '☆'.repeat(3 - R.stars);
-  const after = nx ? ` ${labelOf(nx)} ${nx.n} is unlocked.` : ` You finished ${WORLDS[L.world].name.split(':')[0]}!` + (G.film ? ' Your music video is below.' : '');
-  $('#dMsg').textContent = `Score ${G.score}. ${R.line}` + (R.stars ? (R.stars < 3 ? ' Go again for 3 stars.' : '') + after : ' ' + R.tip);
+  $('#dTitle').textContent = R.title || (!R.stars ? 'So close!' : L.film ? 'What a show!' : L.type === 'code' ? 'Vault cracked!' : L.stamp ? `Stamped: ${L.stamp}!` : 'Mission complete!');
+  $('#dStars').textContent = party ? '' : '★'.repeat(R.stars) + '☆'.repeat(3 - R.stars);
+  const after = party ? '' : nx ? ` ${labelOf(nx)} ${nx.n} is unlocked.` : ` You finished ${short(WORLDS[L.world])}!` + (G.film ? ' Your music video is below.' : '');
+  $('#dMsg').textContent = party ? R.line : `Score ${G.score}. ${R.line}` + (R.stars ? (R.stars < 3 ? ' Go again for 3 stars.' : '') + after : ' ' + R.tip);
   $('#dStats').innerHTML = R.stats.map(([k, v]) => `<div><b>${esc(v)}</b>${esc(k)}</div>`).join('');
   const canNext = nx && unlocked(nx);
+  $('#next').textContent = `Next ${labelOf(L).toLowerCase()}`;
   $('#next').style.display = canNext ? '' : 'none';
   $('#done').classList.add('on');
   (canNext ? $('#next') : $('#again')).focus();
+  if (L.type === 'layers' && G.lay.notes.some(ns => ns.length)) saveTrack(G.lay.notes, G.run, L.track);
+  if (TYPES[L.type] && TYPES[L.type].done) TYPES[L.type].done(R);
+}
+function stopType() { const T = TYPES[G.L.type]; if (T && T.stop) T.stop(); }
+function saveTrack(notes, run, name = 'my-lofi-track') { saveAudio(() => renderTrack(notes), run, name); }
+function saveAudio(render, run, name) {
+  $('#vid').innerHTML = '<p>Mixing your track…</p>';
+  render().then(buf => {
+    if (run !== G.run) return;   // another round has started since
+    const url = URL.createObjectURL(wavBlob(buf));
+    $('#vid').innerHTML = `<audio controls src="${url}"></audio><a href="${url}" download="${name}.wav">Save my track</a>`;
+  }).catch(() => { if (run === G.run) $('#vid').innerHTML = ''; });
+}
+function finishCalib() {
+  const R = calibResult(), m = modeName(G.mode);
+  if (R.ok) { me().lag = me().lag || {}; me().lag[G.mode] = R.lag; savePlayers(); }
+  const ms = R.ok ? Math.round(R.lag * 1000) : 0;
+  $('#dTitle').textContent = R.ok ? 'Timing checked!' : 'Let’s try that again';
+  $('#dStars').textContent = '';
+  $('#dMsg').textContent = !R.ok
+    ? `Only ${R.n} of the ${CAL.beats} gems were plucked on their string. Try again and pluck each gem as it reaches the gold line.`
+    : Math.abs(ms) < 30 ? `Your timing is spot on with ${m}. Nothing to fix!`
+    : ms > 0 ? `Your plucks arrive about ${ms} ms after the beat with ${m}. The game now allows for that, so a pluck on time counts as on time.`
+    : `Your plucks arrive about ${-ms} ms before the beat with ${m}. The game now allows for that.`;
+  $('#dStats').innerHTML = (R.ok ? [['Gems counted', `${R.n}/${CAL.beats}`], ['Allowed for', `${ms} ms`], ['Steadiness', `±${Math.round(R.spread * 500)} ms`], ['Player', me().name]]
+    : [['Gems counted', `${R.n}/${CAL.beats}`]]).map(([k, v]) => `<div><b>${esc(v)}</b>${esc(k)}</div>`).join('');
+  $('#next').textContent = 'Back to the mission';
+  $('#next').style.display = G.after ? '' : 'none';
+  $('#done').classList.add('on');
+  (R.ok && G.after ? $('#next') : $('#again')).focus();
 }
 function toMap() {
+  if (G.L) stopType();
+  $('#ctlBar').classList.remove('on');
   G.on = false; clearInterval(G.timer);
   if (G.film && G.film.state !== 'inactive') G.film.stop();
   $('#game').classList.remove('on'); $('#map').classList.add('on');
-  drawMap();
+  drawMap(); drawPlayers();
 }
 $('#go').addEventListener('click', start);
 $('#again').addEventListener('click', start);
-$('#next').addEventListener('click', () => openGame(nextOf(G.L)));
+$('#next').addEventListener('click', () => openGame(G.L.type === 'calib' ? G.after : nextOf(G.L)));
 $('#back').addEventListener('click', toMap);
 $('#quit').addEventListener('click', toMap);
 
@@ -786,7 +1908,7 @@ function drawRhythm(now) {
   for (const n of G.notes) {
     if (n.done) continue;
     const lead = n.t - now;
-    if (lead < -0.3) { miss(n); continue; }
+    if (lead < -(D().good + Math.max(0, lag()))) { miss(n); continue; }
     if (lead > FALL) continue;
     drawGem(laneX(n.lane), y0 - (lead / FALL) * (y0 + 30), LANES[n.lane].col);
   }
@@ -796,7 +1918,22 @@ function drawRhythm(now) {
     if (beat < 4) bigText(G.L.stamp ? `Welcome to ${G.L.name}` : 'Get ready', H * 0.36, 44); else bigText(['3', '2', '1', 'Go!'][beat - 4] || '', H * 0.36, 96);
   } else if (G.L.solo && now >= s0 - G.bar && now < s0) bigText('Solo coming up…', H * 0.3, 40, '#ffd166');
   else if (now >= s0 && now < s1) bigText('Your solo! Play anything', H * 0.3, 48, '#ffd166');
-  $('#combo').textContent = now >= s0 && now < s1 ? `Solo notes: ${G.solo}` : G.combo > 1 ? `Combo ×${G.combo}` : '';
+  $('#combo').textContent = now >= s0 && now < s1 ? `Solo: ${G.sol.on} on beat · ${G.sol.used.size}/4 strings` : G.combo > 1 ? `Combo ×${G.combo}` : '';
+  if (now > G.end) finish();
+}
+function drawCalib(now) {
+  const y0 = hitY();
+  for (const n of G.notes) {
+    const lead = n.t - now;
+    if (lead > FALL || lead < -0.25) continue;
+    drawGem(laneX(n.lane), y0 - (lead / FALL) * (y0 + 30), LANES[n.lane].col);
+  }
+  if (now < INTRO * G.bar) {
+    const beat = Math.floor(now / G.spb);
+    bigText(beat < 4 ? 'Timing check' : ['3', '2', '1', 'Go!'][beat - 4] || '', H * 0.36, beat < 4 ? 44 : 96);
+  } else bigText('Pluck each gem on the gold line', H * 0.22, Math.min(36, W / 22), '#ffd166');
+  const done = G.notes.filter(n => n.t < now).length;
+  $('#combo').textContent = `Gem ${Math.min(done + 1, G.notes.length)} of ${G.notes.length}`;
   if (now > G.end) finish();
 }
 function drawEcho(now) {
@@ -821,14 +1958,14 @@ function drawLayers(now) {
   const P = layerPhase(Math.max(0, now)), Y = G.lay, L = G.L, lay = L.layers[P.layer];
   const left = laneX(0) - W * 0.08, right = laneX(3) + W * 0.08, top = H * 0.2, rowH = 16;
   // the loop strip: one row per layer, a dot for each recorded note, and a moving playhead
-  cx.fillStyle = 'rgba(0,0,0,.25)'; cx.fillRect(left, top - 10, right - left, rowH * 3 + 20);
-  for (let s = 0; s <= 16; s += 4) { cx.fillStyle = 'rgba(255,255,255,.18)'; cx.fillRect(left + (right - left) * s / 16, top - 10, 1, rowH * 3 + 20); }
+  cx.fillStyle = 'rgba(0,0,0,.25)'; cx.fillRect(left, top - 10, right - left, rowH * L.layers.length + 20);
+  for (let s = 0; s <= 16; s += 4) { cx.fillStyle = 'rgba(255,255,255,.18)'; cx.fillRect(left + (right - left) * s / 16, top - 10, 1, rowH * L.layers.length + 20); }
   Y.notes.forEach((ns, k) => ns.forEach(n => {
     cx.fillStyle = L.layers[k].col; cx.beginPath(); cx.arc(left + (right - left) * (n.q + 0.5) / 16, top + k * rowH + 6 + n.lane * 2, 5, 0, 7); cx.fill();
   }));
-  cx.fillStyle = '#fff'; cx.fillRect(left + (right - left) * P.pos, top - 14, 3, rowH * 3 + 28);
+  cx.fillStyle = '#fff'; cx.fillRect(left + (right - left) * P.pos, top - 14, 3, rowH * L.layers.length + 28);
   let msg, col = '#fff7ea';
-  if (P.loop >= 6) msg = 'Listen to your track!';
+  if (P.listen) msg = L.listenMsg || 'Listen to your track!';
   else if (P.rec) { msg = `Recording ${lay.name}!`; col = lay.col; }
   else {
     msg = `Next: ${lay.name}. Get ready…`;
@@ -837,7 +1974,7 @@ function drawLayers(now) {
   }
   bigText(msg, H * 0.12, 40, col);
   if (P.rec && Math.floor(now * 2) % 2) { cx.fillStyle = '#ff4d4d'; cx.beginPath(); cx.arc(W / 2 - cx.measureText(msg).width / 2 - 26, H * 0.12, 10, 0, 7); cx.fill(); }
-  $('#combo').textContent = P.loop < 6 ? `Layer ${P.layer + 1} of 3` : '';
+  $('#combo').textContent = !P.listen && L.layers.length > 1 ? `Layer ${P.layer + 1} of ${L.layers.length}` : '';
   if (now > G.end) finish();
 }
 function drawCode(now) {
@@ -846,7 +1983,7 @@ function drawCode(now) {
   if (!G.on) return;
   const top = H * 0.2, rowH = Math.min(38, (H * 0.36) / 7), show = H < 600 ? 4 : 6, cell = 54;
   const rows = C.rows.slice(-show), w = L.len * cell + (L.hint === 'pegs' ? 90 : 0), x0 = W / 2 - w / 2;
-  const msg = C.phase === 'listen' ? 'Listen to the secret tune…' : C.phase === 'end' ? (C.solved ? 'Vault unlocked!' : 'This was the code') : `Guess ${C.rows.length + 1} of ${L.max}: play ${L.len} notes`;
+  const msg = C.phase === 'listen' ? 'Listen to the secret tune…' : C.phase === 'end' ? (C.solved ? 'Vault unlocked!' : 'This was the code') : `Guess ${C.rows.length + 1} of ${guessesOf(L)}: play ${L.len} notes`;
   bigText(msg, H * 0.12, Math.min(36, W / 22), C.phase === 'end' && C.solved ? '#ffd166' : '#fff7ea');
   cx.fillStyle = 'rgba(0,0,0,.28)'; cx.fillRect(x0 - 16, top - rowH / 2 - 8, w + 32, rowH * (show + 1) + 16);
   const drawRow = (notes, y, row) => {
@@ -870,11 +2007,21 @@ function drawCode(now) {
   const ly = top + rows.length * rowH;
   if (C.phase === 'end' && !C.solved) drawRow(C.secret, ly);
   else if (C.phase !== 'end') drawRow(C.cur, ly);
-  const left = Math.max(0, L.listens - C.used);
-  $('#hear').textContent = L.listens >= 99 ? 'Hear the code (H)' : `Hear the code (${left} left)`;
+  const left = Math.max(0, listensOf(L) - C.used);
+  $('#hear').textContent = listensOf(L) >= 99 ? 'Hear the code (H)' : `Hear the code (${left} left)`;
   $('#hear').disabled = left === 0;
   $('#combo').textContent = '';
-  $('#prog').style.width = (C.rows.length / L.max * 100) + '%';
+  $('#prog').style.width = (C.rows.length / guessesOf(L) * 100) + '%';
+}
+// the name tag at the foot of a string: a circle for a note name, a pill for a longer word
+function laneTag(l, x, y, label = l.name, dim = false) {
+  cx.font = '700 16px Fredoka, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  const w = Math.max(36, cx.measureText(label).width + 22);
+  cx.globalAlpha = dim ? 0.3 : 1;
+  cx.fillStyle = l.col; cx.beginPath(); cx.roundRect(x - w / 2, y - 18, w, 36, 18); cx.fill();
+  cx.fillStyle = '#1b1240'; cx.fillText(label, x, y + 1);
+  cx.globalAlpha = 1;
+  return w;
 }
 function draw(dt) {
   cx.clearRect(0, 0, W, H);
@@ -892,24 +2039,35 @@ function draw(dt) {
       cx.fillStyle = g; cx.fillRect(0, 0, W, H);
     }
   }
-  const y0 = hitY(), z = zone(), now = songT(), t = performance.now() / 1000;
-  const left = laneX(0) - W * 0.08, right = laneX(3) + W * 0.08;
-  cx.fillStyle = 'rgba(255,209,102,.08)'; cx.fillRect(left, y0 - z, right - left, z * 2);
-  cx.strokeStyle = '#ffd166'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(left, y0); cx.lineTo(right, y0); cx.stroke();
-  LANES.forEach((l, i) => {
-    const x = laneX(i), a = reduce ? 0 : G.vib[i] * 14 * Math.sin(t * 70);
-    G.vib[i] = Math.max(0, G.vib[i] - dt * 2.2);
-    cx.strokeStyle = l.col; cx.lineWidth = 3 + G.vib[i] * 3; cx.shadowColor = l.col; cx.shadowBlur = 12 + G.vib[i] * 20;
-    cx.beginPath(); cx.moveTo(x, H * 0.06); cx.quadraticCurveTo(x + a, H * 0.5, x, H * 0.94); cx.stroke();
-    cx.shadowBlur = 0;
-    cx.fillStyle = l.col; cx.beginPath(); cx.arc(x, H * 0.94, 18, 0, 7); cx.fill();
-    cx.fillStyle = '#1b1240'; cx.font = '700 16px Fredoka, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    cx.fillText(l.name, x, H * 0.94 + 1);
-  });
+  const y0 = hitY(), z = zone(), now = songT(), t = performance.now() / 1000, T = TYPES[G.L.type];
+  if (G.L.scene) drawScene(G.L.scene, now);
+  if (lanesOn()) {
+    const left = laneX(0) - W * 0.08, right = laneX(3) + W * 0.08;
+    cx.fillStyle = 'rgba(255,209,102,.08)'; cx.fillRect(left, y0 - z, right - left, z * 2);
+    cx.strokeStyle = '#ffd166'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(left, y0); cx.lineTo(right, y0); cx.stroke();
+    LANES.forEach((l, i) => {
+      const x = laneX(i), a = reduce ? 0 : G.vib[i] * 14 * Math.sin(t * 70);
+      G.vib[i] = Math.max(0, G.vib[i] - dt * 2.2);
+      cx.strokeStyle = l.col; cx.shadowColor = l.col; cx.globalAlpha = l.dim ? 0.25 : 1;
+      if (G.L.drums) {   // a guide line down to a drum pad on the gold line
+        cx.lineWidth = 2; cx.globalAlpha = 0.5; cx.beginPath(); cx.moveTo(x, H * 0.06); cx.lineTo(x, y0); cx.stroke(); cx.globalAlpha = 1;
+        const r = padW() * (1 + G.vib[i] * 0.12);
+        cx.shadowBlur = 14 + G.vib[i] * 30; cx.fillStyle = l.col + '55'; cx.lineWidth = 4;
+        cx.beginPath(); cx.ellipse(x, y0, r, r * 0.38, 0, 0, 7); cx.fill(); cx.stroke();
+      } else {
+        cx.lineWidth = 3 + G.vib[i] * 3; cx.shadowBlur = 12 + G.vib[i] * 20;
+        cx.beginPath(); cx.moveTo(x, H * 0.06); cx.quadraticCurveTo(x + a, H * 0.5, x, H * 0.94); cx.stroke();
+      }
+      cx.shadowBlur = 0; cx.globalAlpha = 1;
+      laneTag(l, x, H * 0.94, l.name, l.dim);
+    });
+  }
   if (G.on) {
     const type = G.L.type;
-    if (type === 'rhythm' || type === 'layers') $('#prog').style.width = Math.min(100, Math.max(0, now / G.end * 100)) + '%';
-    if (type === 'rhythm') drawRhythm(now);
+    if (type === 'rhythm' || type === 'layers' || type === 'calib') $('#prog').style.width = Math.min(100, Math.max(0, now / G.end * 100)) + '%';
+    if (T) T.draw(now, dt);
+    else if (type === 'rhythm') drawRhythm(now);
+    else if (type === 'calib') drawCalib(now);
     else if (type === 'echo') drawEcho(now);
     else if (type === 'code') drawCode(now);
     else drawLayers(now);
@@ -931,8 +2089,8 @@ function draw(dt) {
     cx.beginPath(); cx.arc(p.x, p.y, 10, 0, 7); cx.fill(); cx.shadowBlur = 0;
   }
   if (G.on && G.L.film) {   // the HUD is HTML, so the filmed picture gets its own score and title
-    cx.textAlign = 'left'; cx.fillStyle = '#fff7ea'; cx.font = '700 26px Fredoka, sans-serif'; cx.fillText(`${G.score}`, 24, H - 36);
-    cx.font = '600 16px Fredoka, sans-serif'; cx.fillStyle = '#ffd166'; cx.fillText('Air Band Missions · Garage Gig', 24, H - 12);
+    cx.textAlign = 'left'; cx.fillStyle = '#fff7ea'; cx.font = '700 26px Fredoka, sans-serif'; if (G.L.type !== 'premiere') cx.fillText(`${G.score}`, 24, H - 36);
+    cx.font = '600 16px Fredoka, sans-serif'; cx.fillStyle = '#ffd166'; cx.fillText(`Air Band Missions · ${G.L.name} · ${me().name}`, 24, H - 12);
     if (Math.floor(t * 2) % 2) { cx.fillStyle = '#ff4d4d'; cx.beginPath(); cx.arc(W - 70, 76, 8, 0, 7); cx.fill(); }
     cx.fillStyle = '#fff7ea'; cx.font = '700 16px Fredoka, sans-serif'; cx.fillText('REC', W - 56, 77);
   }
