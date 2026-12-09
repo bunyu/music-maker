@@ -40,4 +40,12 @@ No camera? Choose "Play with the mouse instead" on the start screen.
 
 The first mission of each world is open from the start.
 
+**Players, levels and timing**
+
+- **Who's playing?** Each player has their own stars, level, play mode and timing. Add, rename or remove players on the map; each player's star total shows next to their name. Progress saved before players existed belongs to the first player.
+- **Level:** Easy is 20% slower, gives more time to hit a gem, turns twin gems into single gems, plays Echo tunes more slowly and gives 2 more guesses (and listens) in Code Breaker. Hard is 15% faster, with tighter timing and one guess and one listen fewer.
+- **Check my timing:** in the intro of a rhythm mission or Lo-fi Layers. Twelve gems fall on the beat; the game measures how late the player's plucks arrive (the camera adds a delay) and allows for it from then on. It is saved for each player and each play mode.
+- **Solo:** notes on the beat score more than notes between beats, each new string earns a bonus, the same string more than 3 times in a row scores nothing, and only 8 notes a bar count.
+- **Lo-fi Layers** ends with your track mixed into a WAV file to play back and save.
+
 **Play it:** open `missions/` on the GitHub Pages site, or open `missions/index.html` in Chrome. Mouse, touch and the D F J K keys work too. Progress is saved in the browser.
